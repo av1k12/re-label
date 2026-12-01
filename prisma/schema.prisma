@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                       String         @id @default(cuid())
+  email                    String         @unique
+  passwordHash             String
+  name                     String
+  stripeAccountId          String?        @unique
+  stripeOnboardingComplete Boolean        @default(false)
+  createdAt                DateTime       @default(now())
+  listings                 Listing[]
+  orders                   Order[]        @relation("BuyerOrders")
+  savedListings            SavedListing[]
+  reviewsWritten           Review[]       @relation("ReviewsWritten")
+  reviewsReceived          Review[]       @relation("ReviewsReceived")
+  buyerConversations       Conversation[] @relation("BuyerConversations")
+  sellerConversations      Conversation[] @relation("SellerConversations")
+  messagesSent             Message[]
+  conversationReads        ConversationRead[]
+}
+
+model Listing {
+  id            String         @id @default(cuid())
+  sellerId      String
+  seller        User           @relation(fields: [sellerId], references: [id])
+  title         String
+  description   String
+  department    String
+  condition     String
+  priceCents    Int
+  shippingCents Int
+  quantity      Int
+  held          Int            @default(0)
+  initials      String
+  status        String
+  reservedUntil DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  images        ListingImage[]
+  orders        Order[]
+  savedBy       SavedListing[]
+  conversations Conversation[]
+
+  @@index([initials])
+  @@index([status, department])
+  @@index([sellerId])
+}
+
+model ListingImage {
+  id        String  @id @default(cuid())
+  listingId String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  url       String
+  sortOrder Int
+
+  @@index([listingId])
+}
+
+model Order {
+  id                      String    @id @default(cuid())
+  buyerId                 String
+  buyer                   User      @relation("BuyerOrders", fields: [buyerId], references: [id])
+  listingId               String
+  listing                 Listing   @relation(fields: [listingId], references: [id])
+  amountCents             Int
+  shippingCents           Int
+  feeCents                Int
+  stripeCheckoutSessionId String?   @unique
+  stripePaymentIntentId   String?   @unique
+  status                  String
+  shippingAddress         Json?
+  trackingNumber          String?
+  sellerSeenAt            DateTime?
+  expiresAt               DateTime?
+  createdAt               DateTime  @default(now())
+  review                  Review?
+
+  @@index([buyerId])
+  @@index([listingId])
+  @@index([status])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  orderId   String   @unique
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User     @relation("ReviewsWritten", fields: [buyerId], references: [id])
+  sellerId  String
+  seller    User     @relation("ReviewsReceived", fields: [sellerId], references: [id])
+  rating    Int
+  comment   String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([sellerId])
+}
+
+model SavedListing {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+}
+
+model InitialWatch {
+  id        String             @id @default(cuid())
+  email     String
+  initials  String
+  token     String             @unique
+  createdAt DateTime           @default(now())
+  sends     InitialWatchSend[]
+
+  @@unique([email, initials])
+  @@index([initials])
+}
+
+model Conversation {
+  id        String             @id @default(cuid())
+  listingId String
+  listing   Listing            @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User               @relation("BuyerConversations", fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId  String
+  seller    User               @relation("SellerConversations", fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  messages  Message[]
+  reads     ConversationRead[]
+
+  @@unique([listingId, buyerId])
+  @@index([buyerId])
+  @@index([sellerId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  bodyCipher     Bytes?
+  bodyIv         Bytes?
+  imagePath      String?
+  imageIv        Bytes?
+  imageType      String?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+model ConversationRead {
+  conversationId String
+  userId         String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastReadAt     DateTime     @default(now())
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model InitialWatchSend {
+  id        String       @id @default(cuid())
+  watchId   String
+  watch     InitialWatch @relation(fields: [watchId], references: [id], onDelete: Cascade)
+  listingId String
+  createdAt DateTime     @default(now())
+
+  @@unique([watchId, listingId])
+  @@index([listingId])
+}

@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: initials
+      POSTGRES_PASSWORD: initials
+      POSTGRES_DB: initials
+    ports:
+      - "5434:5432"
+    volumes:
+      - initials_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U initials -d initials"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  initials_pg:

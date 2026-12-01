@@ -1,0 +1,54 @@
+import type { Prisma } from "@prisma/client";
+import type Stripe from "stripe";
+
+export type ShippingAddress = {
+  name: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+};
+
+export function addressFromStripe(session: Stripe.Checkout.Session): ShippingAddress | null {
+  const shipping = session.collected_information?.shipping_details;
+  const address = shipping?.address;
+  if (!address?.line1) return null;
+  return {
+    name: shipping?.name || session.customer_details?.name || "",
+    line1: address.line1,
+    line2: address.line2,
+    city: address.city ?? "",
+    state: address.state ?? "",
+    postalCode: address.postal_code ?? "",
+    country: address.country ?? "",
+  };
+}
+
+export function readAddress(value: Prisma.JsonValue | null): ShippingAddress | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, Prisma.JsonValue>;
+  if (typeof record.line1 !== "string") return null;
+  return {
+    name: typeof record.name === "string" ? record.name : "",
+    line1: record.line1,
+    line2: typeof record.line2 === "string" ? record.line2 : null,
+    city: typeof record.city === "string" ? record.city : "",
+    state: typeof record.state === "string" ? record.state : "",
+    postalCode: typeof record.postalCode === "string" ? record.postalCode : "",
+    country: typeof record.country === "string" ? record.country : "",
+  };
+}
+
+export function formatAddress(address: ShippingAddress) {
+  return [
+    address.name,
+    address.line1,
+    address.line2 ?? "",
+    [address.city, address.state, address.postalCode].filter(Boolean).join(", "),
+    address.country,
+  ]
+    .filter((line) => line.trim().length > 0)
+    .join("\n");
+}
