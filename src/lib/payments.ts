@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { addressFromStripe, type ShippingAddress } from "@/lib/address";
+import { chargeSplit } from "@/lib/gift-card";
 import { deriveListingStatus } from "@/lib/holds";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
@@ -35,7 +36,7 @@ export async function markOrderPaid(
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order || (order.status !== "pending" && order.status !== "expired")) return;
 
-    const expected = order.amountCents + order.shippingCents;
+    const expected = order.amountCents + order.shippingCents - order.creditCents;
     if (input.amountTotal !== null && input.amountTotal !== expected) {
       throw new Error("Paid amount did not match the order.");
     }
@@ -46,6 +47,12 @@ export async function markOrderPaid(
     const quantity = Math.max(0, listing.quantity - 1);
     const held = order.status === "pending" ? Math.max(0, listing.held - 1) : listing.held;
     const status = deriveListingStatus(quantity, held);
+    if (order.status === "expired" && order.creditCents > 0) {
+      await tx.user.update({
+        where: { id: order.buyerId },
+        data: { creditCents: { decrement: order.creditCents } },
+      });
+    }
 
     await tx.order.update({
       where: { id: order.id },
@@ -57,6 +64,16 @@ export async function markOrderPaid(
           input.address === null ? undefined : (input.address as Prisma.InputJsonValue),
       },
     });
+    const referral = await tx.referral.findUnique({
+      where: { referredUserId: order.buyerId },
+    });
+    if (referral && referral.status === "pending") {
+      await tx.referral.update({ where: { id: referral.id }, data: { status: "completed" } });
+      await tx.user.update({
+        where: { id: referral.referrerId },
+        data: { freeShippingCredits: { increment: 1 } },
+      });
+    }
     await tx.listing.update({
       where: { id: listing.id },
       data: {
@@ -70,11 +87,49 @@ export async function markOrderPaid(
   refreshOrderViews(existing.listingId);
 }
 
+export async function paySellerCreditShortfall(orderId: string) {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { listing: { include: { seller: true } } },
+  });
+  if (!order || order.status !== "paid" || order.creditTransferId) return;
+  const split = chargeSplit(order.amountCents, order.shippingCents, order.feeCents, order.creditCents);
+  if (split.platformTransfer <= 0) return;
+  const destination = order.listing.seller.stripeAccountId;
+  const stripe = getStripe();
+  if (!stripe || !destination) throw new Error("This seller can't take the gift card payout yet.");
+
+  const transfer = await stripe.transfers.create(
+    {
+      amount: split.platformTransfer,
+      currency: "usd",
+      destination,
+      metadata: { orderId: order.id },
+    },
+    { idempotencyKey: `gift-${order.id}` },
+  );
+  await prisma.order.update({
+    where: { id: order.id },
+    data: { creditTransferId: transfer.id },
+  });
+}
+
 export async function markOrderRefunded(orderId: string) {
   const existing = await prisma.order.findUnique({ where: { id: orderId } });
   if (!existing || existing.status === "refunded" || existing.status === "expired") return;
 
+  if (existing.creditTransferId) {
+    const stripe = getStripe();
+    if (!stripe) throw new Error("Stripe is not configured");
+    await stripe.transfers.createReversal(
+      existing.creditTransferId,
+      {},
+      { idempotencyKey: `gift-reversal-${orderId}` },
+    );
+  }
+
   await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${existing.listingId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order || order.status === "refunded") return;
@@ -86,6 +141,18 @@ export async function markOrderRefunded(orderId: string) {
     const status = deriveListingStatus(quantity, listing.held, listing.status === "draft");
 
     await tx.order.update({ where: { id: order.id }, data: { status: "refunded" } });
+    if (order.freeShippingUsed) {
+      await tx.user.update({
+        where: { id: order.buyerId },
+        data: { freeShippingCredits: { increment: 1 } },
+      });
+    }
+    if ((order.status === "paid" || order.status === "shipped") && order.creditCents > 0) {
+      await tx.user.update({
+        where: { id: order.buyerId },
+        data: { creditCents: { increment: order.creditCents } },
+      });
+    }
     await tx.listing.update({
       where: { id: listing.id },
       data: {
@@ -108,6 +175,7 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
     amountTotal: session.amount_total,
     address: addressFromStripe(session),
   });
+  await paySellerCreditShortfall(orderId);
 }
 
 export async function handleStripeEvent(event: Stripe.Event) {
@@ -174,4 +242,22 @@ export async function syncBuyerOrders(buyerId: string) {
 
 export async function syncSellerOrders(sellerId: string) {
   await syncStoredSessions({ listing: { sellerId } });
+  const owed = await prisma.order.findMany({
+    where: {
+      status: { in: ["paid", "shipped"] },
+      creditTransferId: null,
+      creditCents: { gt: 0 },
+      listing: { sellerId },
+    },
+    select: { id: true, amountCents: true, shippingCents: true, feeCents: true, creditCents: true },
+  });
+  for (const order of owed) {
+    const split = chargeSplit(order.amountCents, order.shippingCents, order.feeCents, order.creditCents);
+    if (split.platformTransfer <= 0) continue;
+    try {
+      await paySellerCreditShortfall(order.id);
+    } catch (error) {
+      console.error(error);
+    }
+  }
 }

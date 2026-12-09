@@ -30,6 +30,22 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-semibold tracking-tight">Edit listing</h1>
+      {listing.sourceUrl ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-4 sm:p-5">
+          <div>
+            <p className="text-sm font-medium">Where to buy this item</p>
+            <p className="text-sm text-muted">Only you can see this link.</p>
+          </div>
+          <a
+            href={listing.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm font-semibold text-rose"
+          >
+            Open the original listing
+          </a>
+        </div>
+      ) : null}
       {listing.status === "sold" || listing.quantity === 0 ? (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-white p-4 sm:p-5">
           <p className="text-sm">This listing has sold.</p>

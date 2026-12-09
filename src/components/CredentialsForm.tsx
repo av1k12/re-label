@@ -10,15 +10,18 @@ const initialState: AuthState = { error: null };
 export function CredentialsForm({
   mode,
   callbackUrl,
+  refCode = "",
 }: {
   mode: "signin" | "signup";
   callbackUrl: string;
+  refCode?: string;
 }) {
   const [state, action, pending] = useActionState(mode === "signin" ? signInAction : signUpAction, initialState);
 
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
+      {refCode ? <input type="hidden" name="ref" value={refCode} /> : null}
       {state.error ? <p className="text-sm text-danger">{state.error}</p> : null}
       {mode === "signup" ? (
         <label className="block text-sm font-medium">

@@ -84,6 +84,7 @@ async function ListingDetail({
             title={listing.title}
             condition={listing.condition}
             priceCents={listing.priceCents}
+            originalPriceCents={listing.originalPriceCents}
             shippingCents={listing.shippingCents}
             available={unitsAvailable(listing)}
             sellerId={listing.sellerId}
@@ -97,6 +98,8 @@ async function ListingDetail({
             stripeReady={stripeConfigured()}
             saved={Boolean(saved)}
             sold={listing.status === "sold" || listing.quantity === 0}
+            creditCents={user?.creditCents ?? 0}
+            freeShipping={(user?.freeShippingCredits ?? 0) > 0 && listing.shippingCents > 0}
           />
         </div>
       </div>

@@ -5,6 +5,11 @@ export function formatMoney(cents: number) {
   }).format(cents / 100);
 }
 
+export function percentOff(originalCents: number, priceCents: number) {
+  if (originalCents <= 0) return 0;
+  return Math.round(((originalCents - priceCents) / originalCents) * 100);
+}
+
 export function dollarsToCents(input: string) {
   const trimmed = input.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;

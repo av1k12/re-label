@@ -6,7 +6,8 @@ import { startCheckout, type CheckoutState } from "@/lib/actions/commerce";
 import { openSellerThread } from "@/lib/actions/messages";
 import { toggleSaved } from "@/lib/actions/listings";
 import { Stars } from "@/components/Stars";
-import { formatMoney } from "@/lib/money";
+import { creditToApply } from "@/lib/gift-card";
+import { formatMoney, percentOff } from "@/lib/money";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
 const initialState: CheckoutState = { error: null };
@@ -16,6 +17,7 @@ export function BuyBox({
   title,
   condition,
   priceCents,
+  originalPriceCents = null,
   shippingCents,
   available,
   sellerId,
@@ -29,7 +31,10 @@ export function BuyBox({
   stripeReady,
   saved,
   sold,
+  creditCents = 0,
+  freeShipping = false,
 }: {
+  originalPriceCents?: number | null;
   listingId: string;
   title: string;
   condition: string;
@@ -47,18 +52,36 @@ export function BuyBox({
   stripeReady: boolean;
   saved: boolean;
   sold: boolean;
+  creditCents?: number;
+  freeShipping?: boolean;
 }) {
   const [state, action, pending] = useActionState(startCheckout, initialState);
-  const total = priceCents + shippingCents;
+  const chargeShipping = freeShipping ? 0 : shippingCents;
+  const total = priceCents + chargeShipping;
+  const gift = creditToApply(creditCents, total);
+  const due = total - gift;
 
   return (
     <aside className="h-fit rounded-lg border border-line bg-white p-5">
-      <p className="text-3xl font-semibold">{formatMoney(priceCents)}</p>
+      <p className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-3xl font-semibold">{formatMoney(priceCents)}</span>
+        {originalPriceCents && originalPriceCents > priceCents ? (
+          <>
+            <s className="text-lg text-muted">{formatMoney(originalPriceCents)}</s>
+            <span className="text-sm font-semibold text-rose">{percentOff(originalPriceCents, priceCents)}% off</span>
+          </>
+        ) : null}
+      </p>
       <p className="mt-1 text-sm text-muted">
-        {shippingCents === 0 ? "Free shipping" : `${formatMoney(shippingCents)} shipping`}
+        {shippingCents === 0 ? "Free shipping" : freeShipping ? "Free shipping applied" : `${formatMoney(shippingCents)} shipping`}
         {" · "}
         {formatMoney(total)} total
       </p>
+      {gift > 0 ? (
+        <p className="mt-1 text-sm">
+          Gift card −{formatMoney(gift)} · You pay {formatMoney(due)}
+        </p>
+      ) : null}
       <dl className="mt-4 space-y-2 text-sm">
         <div className="flex justify-between gap-4">
           <dt className="text-muted">Condition</dt>
@@ -107,14 +130,36 @@ export function BuyBox({
             Buy now
           </Link>
         ) : (
-          <form action={action}>
+          <form action={action} className="space-y-2">
             <input type="hidden" name="listingId" value={listingId} />
-            {state.error ? <p className="mb-2 text-sm text-danger">{state.error}</p> : null}
+            {due === 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm text-muted">Your gift card covers this order. Where should it ship?</p>
+                <input name="shipName" placeholder="Name" required className="h-11 w-full rounded-md border border-line px-3 text-base md:text-sm" />
+                <input name="line1" placeholder="Street address" required className="h-11 w-full rounded-md border border-line px-3 text-base md:text-sm" />
+                <input name="line2" placeholder="Apt, suite (optional)" className="h-11 w-full rounded-md border border-line px-3 text-base md:text-sm" />
+                <input name="city" placeholder="City" required className="h-11 w-full rounded-md border border-line px-3 text-base md:text-sm" />
+                <div className="grid grid-cols-2 gap-2">
+                  <input name="state" placeholder="State" required maxLength={2} className="h-11 w-full rounded-md border border-line px-3 text-base uppercase md:text-sm" />
+                  <input name="postalCode" placeholder="ZIP" required className="h-11 w-full rounded-md border border-line px-3 text-base md:text-sm" />
+                </div>
+              </div>
+            ) : null}
+            {state.error ? <p className="text-sm text-danger">{state.error}</p> : null}
             <button type="submit" disabled={pending} className={`${primaryButton} w-full`}>
-              {pending ? "Starting checkout…" : "Buy now"}
+              {pending ? "Starting checkout…" : due === 0 ? "Buy with gift card" : "Buy now"}
             </button>
           </form>
         )}
+
+        {!ownListing && !sold && !freeShipping && shippingCents > 0 ? (
+          <p className="rounded-md bg-blush px-3 py-2 text-center text-sm">
+            Refer a friend and your shipping is free.{" "}
+            <Link href={signedIn ? "/account#invite" : "/signup"} className="font-semibold text-rose">
+              {signedIn ? "Get your invite link" : "Join to get your link"}
+            </Link>
+          </p>
+        ) : null}
 
         {!ownListing ? (
           signedIn ? (

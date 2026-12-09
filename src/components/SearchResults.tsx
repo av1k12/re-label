@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { InitialWatchForm } from "@/components/InitialWatchForm";
 import { ListingGrid } from "@/components/ListingCard";
@@ -6,6 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { listingFilters, resultsSummary } from "@/lib/search";
 import { readParam } from "@/lib/http";
 import { currentUser } from "@/lib/session";
+import { secondaryButton } from "@/lib/styles";
+
+const PAGE_SIZE = 48;
 
 export async function SearchResults({
   searchParams,
@@ -20,14 +24,25 @@ export async function SearchResults({
     initials: readParam(params, "initials"),
     department: readParam(params, "department"),
   });
-  const listings = await prisma.listing.findMany({
-    where: filters.where,
-    include: {
-      images: { orderBy: { sortOrder: "asc" }, take: 1 },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 48,
-  });
+  const requested = Number.parseInt(readParam(params, "limit") ?? "", 10);
+  const limit = Number.isFinite(requested) ? Math.min(Math.max(requested, PAGE_SIZE), 480) : PAGE_SIZE;
+  const [listings, total] = await Promise.all([
+    prisma.listing.findMany({
+      where: filters.where,
+      include: {
+        images: { orderBy: { sortOrder: "asc" }, take: 1 },
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    }),
+    prisma.listing.count({ where: filters.where }),
+  ]);
+  const moreParams = new URLSearchParams();
+  for (const key of ["q", "initials", "department"]) {
+    const value = readParam(params, key);
+    if (value) moreParams.set(key, value);
+  }
+  moreParams.set("limit", String(limit + PAGE_SIZE));
 
   const initialsReady = filters.initials.length >= 2;
   let offerWatch = false;
@@ -45,7 +60,7 @@ export async function SearchResults({
   return (
     <section className="space-y-4">
       <h1 className="text-sm text-muted">
-        {resultsSummary(listings.length, filters.q, filters.initials, filters.department)}
+        {resultsSummary(total, filters.q, filters.initials, filters.department)}
       </h1>
       {listings.length === 0 ? (
         <div className="rounded-lg border border-dashed border-line bg-white px-6 py-16 text-center">
@@ -65,7 +80,16 @@ export async function SearchResults({
           )}
         </div>
       ) : (
-        <ListingGrid listings={listings} />
+        <>
+          <ListingGrid listings={listings} />
+          {listings.length < total ? (
+            <div className="flex justify-center pt-2">
+              <Link href={`/?${moreParams.toString()}`} scroll={false} className={secondaryButton}>
+                Show more
+              </Link>
+            </div>
+          ) : null}
+        </>
       )}
     </section>
   );

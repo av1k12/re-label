@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { departmentLabel } from "@/lib/catalog";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, percentOff } from "@/lib/money";
 import { ImagePlaceholder } from "@/components/ImagePlaceholder";
 
 export type CardListing = {
@@ -8,6 +8,7 @@ export type CardListing = {
   title: string;
   initials: string;
   priceCents: number;
+  originalPriceCents?: number | null;
   condition: string;
   department: string;
   images: { url: string }[];
@@ -33,7 +34,17 @@ export function ListingCard({ listing }: { listing: CardListing }) {
         <h2 className="line-clamp-2 font-serif text-base font-medium text-foreground group-hover:text-rose">
           <span className="text-rose">{listing.initials}</span> {listing.title}
         </h2>
-        <p className="text-lg font-semibold">{formatMoney(listing.priceCents)}</p>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-lg font-semibold">{formatMoney(listing.priceCents)}</span>
+          {listing.originalPriceCents && listing.originalPriceCents > listing.priceCents ? (
+            <>
+              <s className="text-sm text-muted">{formatMoney(listing.originalPriceCents)}</s>
+              <span className="text-xs font-semibold text-rose">
+                {percentOff(listing.originalPriceCents, listing.priceCents)}% off
+              </span>
+            </>
+          ) : null}
+        </p>
         <p className="text-sm text-muted">
           {listing.condition} · {departmentLabel(listing.department)}
         </p>

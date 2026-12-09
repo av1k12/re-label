@@ -6,6 +6,7 @@ import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
 import { isRedirectError, safeCallbackPath } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
+import { referrerForCode, uniqueReferralCode } from "@/lib/referral";
 
 export type AuthState = { error: string | null };
 
@@ -42,13 +43,27 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
   if (!emailPattern.test(email)) return { error: "Enter a valid email." };
   if (password.length < 8) return { error: "Use a password of at least 8 characters." };
 
+  const refCode = String(formData.get("ref") ?? "");
+  const referrer = await referrerForCode(refCode, email);
+  const referralCode = await uniqueReferralCode();
+  const passwordHash = await bcrypt.hash(password, 12);
+
   try {
-    await prisma.user.create({
-      data: {
-        name,
-        email,
-        passwordHash: await bcrypt.hash(password, 12),
-      },
+    await prisma.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          name,
+          email,
+          passwordHash,
+          referralCode,
+          referredById: referrer?.id,
+        },
+      });
+      if (referrer) {
+        await tx.referral.create({
+          data: { referrerId: referrer.id, referredUserId: created.id, status: "pending" },
+        });
+      }
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

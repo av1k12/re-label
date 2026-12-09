@@ -1,4 +1,4 @@
-export const MIN_INITIAL_CIRCLES = 2;
+export const MIN_INITIAL_CIRCLES = 3;
 export const MAX_INITIALS = 6;
 
 export function normalizeInitials(input: string) {

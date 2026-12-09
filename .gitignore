@@ -45,3 +45,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# private shop sourcing data
+/src/lib/shop-catalog.ts
+/src/lib/shop-catalog-data.ts
+/prisma/seed-shop.ts

@@ -124,6 +124,19 @@ async function SalesContent({
                       )}
                     </div>
                   </div>
+                  {order.listing.sourceUrl && order.status !== "refunded" ? (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface px-3 py-2">
+                      <p className="text-sm text-muted">Order this item and ship it to the address below.</p>
+                      <a
+                        href={order.listing.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-semibold text-rose"
+                      >
+                        Buy this item
+                      </a>
+                    </div>
+                  ) : null}
                   {address ? (
                     <div className="mt-4">
                       <p className="text-sm font-medium">Ship to</p>

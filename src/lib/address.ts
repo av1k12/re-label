@@ -26,6 +26,19 @@ export function addressFromStripe(session: Stripe.Checkout.Session): ShippingAdd
   };
 }
 
+export function addressFromForm(formData: FormData): ShippingAddress | null {
+  const name = String(formData.get("shipName") ?? "").trim();
+  const line1 = String(formData.get("line1") ?? "").trim();
+  const line2 = String(formData.get("line2") ?? "").trim();
+  const city = String(formData.get("city") ?? "").trim();
+  const state = String(formData.get("state") ?? "").trim().toUpperCase();
+  const postalCode = String(formData.get("postalCode") ?? "").trim();
+  if (!name || !line1 || !city || !/^[A-Z]{2}$/.test(state) || !/^\d{5}(-\d{4})?$/.test(postalCode)) {
+    return null;
+  }
+  return { name, line1, line2: line2 || null, city, state, postalCode, country: "US" };
+}
+
 export function readAddress(value: Prisma.JsonValue | null): ShippingAddress | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const record = value as Record<string, Prisma.JsonValue>;

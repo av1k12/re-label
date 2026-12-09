@@ -2,11 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { refresh, revalidatePath } from "next/cache";
+import { addressFromForm } from "@/lib/address";
 import { createOnboardingLink } from "@/lib/connect";
+import { chargeLines, chargeSplit, creditToApply } from "@/lib/gift-card";
 import { HOLD_MS, deriveListingStatus, releaseExpiredHolds, releaseOrderHold, unitsAvailable } from "@/lib/holds";
 import { getOrigin, isRedirectError } from "@/lib/http";
 import { platformFeeCents } from "@/lib/money";
-import { markOrderRefunded } from "@/lib/payments";
+import { markOrderPaid, markOrderRefunded, paySellerCreditShortfall } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { getStripe, stripeConfigured, stripeMessage } from "@/lib/stripe";
@@ -54,13 +56,32 @@ export async function startCheckout(_state: CheckoutState, formData: FormData): 
           reservedUntil: status === "reserved" ? expiresAt : listing.reservedUntil,
         },
       });
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+      const buyer = await tx.user.findUnique({ where: { id: user.id } });
+      const freeShippingUsed = (buyer?.freeShippingCredits ?? 0) > 0 && listing.shippingCents > 0;
+      const effectiveShipping = freeShippingUsed ? 0 : listing.shippingCents;
+      if (freeShippingUsed) {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { freeShippingCredits: { decrement: 1 } },
+        });
+      }
+      const creditCents = creditToApply(buyer?.creditCents ?? 0, listing.priceCents + effectiveShipping);
+      if (creditCents > 0) {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { creditCents: { decrement: creditCents } },
+        });
+      }
       return tx.order.create({
         data: {
           buyerId: user.id,
           listingId: listing.id,
           amountCents: listing.priceCents,
-          shippingCents: listing.shippingCents,
+          shippingCents: effectiveShipping,
           feeCents: platformFeeCents(listing.priceCents),
+          creditCents,
+          freeShippingUsed,
           status: "pending",
           expiresAt,
         },
@@ -74,7 +95,33 @@ export async function startCheckout(_state: CheckoutState, formData: FormData): 
     });
     if (!listing?.seller.stripeAccountId) throw new Error("This seller can't take payment yet.");
 
+    const split = chargeSplit(order.amountCents, order.shippingCents, order.feeCents, order.creditCents);
+    if (split.platformTransfer > 0) {
+      const balance = await stripe.balance.retrieve();
+      const available = balance.available.find((row) => row.currency === "usd")?.amount ?? 0;
+      if (available < split.platformTransfer) {
+        throw new Error("Gift card payouts are waiting on the Stripe balance. Try again shortly.");
+      }
+    }
+
+    if (split.buyerPays === 0) {
+      const address = addressFromForm(formData);
+      if (!address) throw new Error("Enter a US shipping address to use your gift card.");
+      await markOrderPaid(order.id, {
+        paymentIntentId: null,
+        checkoutSessionId: null,
+        amountTotal: 0,
+        address,
+      });
+      await paySellerCreditShortfall(order.id);
+      revalidatePath("/account/orders");
+      revalidatePath("/account");
+      refresh();
+      redirect("/account/orders");
+    }
+
     const origin = await getOrigin();
+    const lines = chargeLines(order.amountCents, order.shippingCents, order.creditCents);
     const lineItems: {
       quantity: number;
       price_data: {
@@ -82,22 +129,23 @@ export async function startCheckout(_state: CheckoutState, formData: FormData): 
         unit_amount: number;
         product_data: { name: string };
       };
-    }[] = [
-      {
-        quantity: 1,
-        price_data: {
-          currency: "usd",
-          unit_amount: order.amountCents,
-          product_data: { name: listing.title },
-        },
-      },
-    ];
-    if (order.shippingCents > 0) {
+    }[] = [];
+    if (lines.item > 0) {
       lineItems.push({
         quantity: 1,
         price_data: {
           currency: "usd",
-          unit_amount: order.shippingCents,
+          unit_amount: lines.item,
+          product_data: { name: listing.title },
+        },
+      });
+    }
+    if (lines.shipping > 0) {
+      lineItems.push({
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: lines.shipping,
           product_data: { name: "Shipping" },
         },
       });
@@ -115,7 +163,7 @@ export async function startCheckout(_state: CheckoutState, formData: FormData): 
         cancel_url: `${origin}/listing/${listing.id}?checkout=cancelled&order=${order.id}`,
         metadata: { orderId: order.id, listingId: listing.id },
         payment_intent_data: {
-          application_fee_amount: order.feeCents,
+          ...(split.applicationFee > 0 ? { application_fee_amount: split.applicationFee } : {}),
           transfer_data: { destination: listing.seller.stripeAccountId },
           metadata: { orderId: order.id },
         },
@@ -186,7 +234,7 @@ export async function refundOrder(formData: FormData) {
   if (!order || order.listing.sellerId !== user.id || order.status !== "paid") {
     redirect("/account/sales?error=Only%20paid%20orders%20that%20have%20not%20shipped%20can%20be%20refunded");
   }
-  if (!order.stripePaymentIntentId) {
+  if (!order.stripePaymentIntentId && order.creditCents <= 0) {
     redirect("/account/sales?error=This%20order%20has%20no%20Stripe%20payment%20to%20refund");
   }
 
@@ -194,11 +242,13 @@ export async function refundOrder(formData: FormData) {
   if (!stripe) redirect("/account/sales?error=Stripe%20is%20not%20configured");
 
   try {
-    await stripe.refunds.create({
-      payment_intent: order.stripePaymentIntentId,
-      reverse_transfer: true,
-      refund_application_fee: true,
-    });
+    if (order.stripePaymentIntentId) {
+      await stripe.refunds.create({
+        payment_intent: order.stripePaymentIntentId,
+        reverse_transfer: true,
+        refund_application_fee: true,
+      });
+    }
     await markOrderRefunded(order.id);
   } catch (error) {
     redirect(`/account/sales?error=${encodeURIComponent(stripeMessage(error))}`);

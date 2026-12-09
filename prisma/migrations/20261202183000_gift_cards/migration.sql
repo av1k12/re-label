@@ -1,0 +1,19 @@
+ALTER TABLE "User" ADD COLUMN "creditCents" INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE "Listing" ADD COLUMN "promoCounted" BOOLEAN NOT NULL DEFAULT false;
+
+ALTER TABLE "Order" ADD COLUMN "creditCents" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Order" ADD COLUMN "creditTransferId" TEXT;
+
+CREATE TABLE "PromoGrant" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "amountCents" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PromoGrant_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "PromoGrant_userId_key" ON "PromoGrant"("userId");
+
+ALTER TABLE "PromoGrant" ADD CONSTRAINT "PromoGrant_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

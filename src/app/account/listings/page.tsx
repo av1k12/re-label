@@ -61,6 +61,16 @@ async function ListingsContent({
                 </p>
               </div>
               <div className="flex items-center gap-4">
+                {listing.sourceUrl ? (
+                  <a
+                    href={listing.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-rose"
+                  >
+                    Buy this item
+                  </a>
+                ) : null}
                 <Link href={`/sell/${listing.id}`} className="text-sm font-semibold text-rose">
                   Edit
                 </Link>

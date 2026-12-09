@@ -28,14 +28,16 @@ async function SignUpContent({
   const user = await currentUser();
   const params = await searchParams;
   const callbackUrl = safeCallbackPath(readParam(params, "callbackUrl") || "/");
+  const refCode = readParam(params, "ref").trim().toUpperCase();
   if (user) redirect(callbackUrl);
 
   return (
     <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
       <h1 className="text-2xl font-semibold tracking-tight">Create account</h1>
       <p className="mt-2 text-sm text-muted">One account can buy and sell.</p>
+      {refCode ? <p className="mt-2 text-sm text-muted">You were invited with code {refCode}. Your friend ships free.</p> : null}
       <div className="mt-5">
-        <CredentialsForm mode="signup" callbackUrl={callbackUrl} />
+        <CredentialsForm mode="signup" callbackUrl={callbackUrl} refCode={refCode} />
       </div>
     </div>
   );

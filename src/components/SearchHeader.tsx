@@ -65,7 +65,7 @@ export function SearchHeader() {
           </button>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-          <span className="text-xs font-semibold tracking-wide text-muted">Initials (F, M, L)</span>
+          <span className="text-xs font-semibold tracking-wide text-muted">Letters</span>
           <InitialsInput value={initials} onChange={setInitials} />
         </div>
       </form>

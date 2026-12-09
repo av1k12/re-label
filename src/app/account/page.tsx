@@ -2,9 +2,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { departmentLabel } from "@/lib/catalog";
+import { GIFT_LIMIT, GIFT_LISTINGS } from "@/lib/gift-card";
 import { formatMoney } from "@/lib/money";
 import { buyerStatusLabel } from "@/lib/order-status";
 import { syncBuyerOrders } from "@/lib/payments";
+import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { ListingGrid } from "@/components/ListingCard";
 import { SignOutButton } from "@/components/SignOutButton";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +26,7 @@ async function AccountContent() {
   await connection();
   const user = await requireUser();
   await syncBuyerOrders(user.id);
-  const [saved, listings, purchases] = await Promise.all([
+  const [saved, listings, purchases, counted, grants, ownGrant, referralCount, sourcedCount] = await Promise.all([
     prisma.savedListing.findMany({
       where: { userId: user.id, listing: { status: { in: ["active", "reserved", "sold"] } } },
       include: {
@@ -43,7 +45,13 @@ async function AccountContent() {
       orderBy: { createdAt: "desc" },
       take: 6,
     }),
+    prisma.listing.count({ where: { sellerId: user.id, promoCounted: true } }),
+    prisma.promoGrant.count(),
+    prisma.promoGrant.findUnique({ where: { userId: user.id } }),
+    prisma.referral.count({ where: { referrerId: user.id, status: "completed" } }),
+    prisma.listing.count({ where: { sellerId: user.id, sourceUrl: { not: null }, status: { not: "removed" } } }),
   ]);
+  const spotsLeft = Math.max(0, GIFT_LIMIT - grants);
 
   return (
     <div className="space-y-8">
@@ -51,6 +59,15 @@ async function AccountContent() {
         <h1 className="text-2xl font-semibold tracking-tight">{user.name}</h1>
         <p className="mt-1 text-sm text-muted">{user.email}</p>
         <p className="mt-2 text-sm text-muted">This account can buy and sell.</p>
+        {user.creditCents > 0 ? (
+          <p className="mt-2 text-sm">Gift card balance {formatMoney(user.creditCents)}</p>
+        ) : null}
+        {!ownGrant && spotsLeft > 0 ? (
+          <p className="mt-2 text-sm text-muted">
+            {counted} of {GIFT_LISTINGS} published listings toward a $10 gift card. {spotsLeft} of {GIFT_LIMIT} spots
+            left.
+          </p>
+        ) : null}
         <p className="mt-4 text-sm">
           {user.stripeOnboardingComplete ? (
             "Bank account connected. Buyers can pay you."
@@ -60,7 +77,29 @@ async function AccountContent() {
             </Link>
           )}
         </p>
+        {sourcedCount > 0 ? (
+          <p className="mt-3 text-sm">
+            <Link href="/account/sourcing" className="font-semibold text-rose">
+              Sourcing links ({sourcedCount})
+            </Link>
+          </p>
+        ) : null}
         <SignOutButton className="mt-4" />
+      </section>
+      <section id="invite" className="scroll-mt-24 rounded-lg border border-line bg-white p-5">
+        <h2 className="text-lg font-semibold">Invite friends</h2>
+        <p className="mt-2 text-sm text-muted">
+          Share this link. Your friend ships free on their first order, and you earn free shipping when they buy.
+        </p>
+        <p className="mt-2 break-all text-sm font-medium">/signup?ref={user.referralCode ?? ""}</p>
+        {user.referralCode ? (
+          <div className="mt-3">
+            <CopyInviteLink code={user.referralCode} />
+          </div>
+        ) : null}
+        <p className="mt-2 text-sm text-muted">
+          {referralCount} friend{referralCount === 1 ? "" : "s"} bought · Free shipping credits: {user.freeShippingCredits}
+        </p>
       </section>
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">

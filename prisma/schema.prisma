@@ -25,6 +25,15 @@ model User {
   sellerConversations      Conversation[] @relation("SellerConversations")
   messagesSent             Message[]
   conversationReads        ConversationRead[]
+  creditCents              Int            @default(0)
+  promoGrant               PromoGrant?
+  referralCode             String?        @unique
+  referredById             String?
+  referredBy               User?          @relation("ReferralReferred", fields: [referredById], references: [id])
+  referredUsers            User[]         @relation("ReferralReferred")
+  referralsGiven           Referral[]     @relation("ReferralsGiven")
+  referralReceived         Referral?      @relation("ReferralsReceived")
+  freeShippingCredits      Int            @default(0)
 }
 
 model Listing {
@@ -42,6 +51,9 @@ model Listing {
   initials      String
   status        String
   reservedUntil DateTime?
+  promoCounted  Boolean        @default(false)
+  sourceUrl     String?
+  originalPriceCents Int?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   images        ListingImage[]
@@ -79,6 +91,9 @@ model Order {
   shippingAddress         Json?
   trackingNumber          String?
   sellerSeenAt            DateTime?
+  creditCents             Int       @default(0)
+  creditTransferId        String?
+  freeShippingUsed        Boolean   @default(false)
   expiresAt               DateTime?
   createdAt               DateTime  @default(now())
   review                  Review?
@@ -101,6 +116,26 @@ model Review {
   createdAt DateTime @default(now())
 
   @@index([sellerId])
+}
+
+model PromoGrant {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  amountCents Int
+  createdAt   DateTime @default(now())
+}
+
+model Referral {
+  id             String   @id @default(cuid())
+  referrerId     String
+  referrer       User     @relation("ReferralsGiven", fields: [referrerId], references: [id])
+  referredUserId String   @unique
+  referredUser   User     @relation("ReferralsReceived", fields: [referredUserId], references: [id])
+  status         String   @default("pending")
+  createdAt      DateTime @default(now())
+
+  @@index([referrerId])
 }
 
 model SavedListing {

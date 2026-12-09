@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { deleteStoredImage, filesFromForm, saveListingImage } from "@/lib/storage";
 import { deriveListingStatus } from "@/lib/holds";
+import { countListingForPromo } from "@/lib/promo";
 import { listingIsPublic, notifyInitialWatches } from "@/lib/initial-watches";
 
 export type ListingFormState = { error: string | null };
@@ -107,6 +108,9 @@ export async function saveListing(
       const nowPublic = listingIsPublic(status);
       const initialsChanged = input.initials !== listing.initials;
       const publishing = intent === "publish";
+      if (nowPublic && !listingIsPublic(listing.status)) {
+        await countListingForPromo(listing.id);
+      }
       if (nowPublic && (!listingIsPublic(listing.status) || initialsChanged || publishing)) {
         await notifyInitialWatches({
           id: listing.id,
@@ -129,6 +133,7 @@ export async function saveListing(
     const status = publish ? "active" : "draft";
     const createdId = await createListingRecord(user.id, input, files, status);
     if (listingIsPublic(status)) {
+      await countListingForPromo(createdId);
       await notifyInitialWatches({
         id: createdId,
         initials: input.initials,

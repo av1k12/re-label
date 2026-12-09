@@ -36,6 +36,18 @@ export async function releaseOrderHold(orderId: string) {
 
     const held = Math.max(0, listing.held - 1);
     const status = deriveListingStatus(listing.quantity, held, listing.status === "draft");
+    if (order.creditCents > 0) {
+      await tx.user.update({
+        where: { id: order.buyerId },
+        data: { creditCents: { increment: order.creditCents } },
+      });
+    }
+    if (order.freeShippingUsed) {
+      await tx.user.update({
+        where: { id: order.buyerId },
+        data: { freeShippingCredits: { increment: 1 } },
+      });
+    }
     await tx.order.update({ where: { id: order.id }, data: { status: "expired" } });
     await tx.listing.update({
       where: { id: listing.id },
