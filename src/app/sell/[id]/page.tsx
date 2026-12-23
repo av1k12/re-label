@@ -62,6 +62,7 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
               description: listing.description,
               department: listing.department,
               condition: listing.condition,
+              size: listing.size ?? "Not applicable",
               priceCents: listing.priceCents,
               shippingCents: listing.shippingCents,
               quantity: listing.quantity,

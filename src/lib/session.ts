@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { safeCallbackPath } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 
 export async function currentUser() {
@@ -9,8 +10,8 @@ export async function currentUser() {
   return prisma.user.findUnique({ where: { id } });
 }
 
-export async function requireUser() {
+export async function requireUser(callbackUrl?: string) {
   const user = await currentUser();
-  if (!user) redirect("/signin");
+  if (!user) redirect(`/signin?callbackUrl=${encodeURIComponent(safeCallbackPath(callbackUrl ?? "/"))}`);
   return user;
 }

@@ -5,7 +5,6 @@ import { Fraunces, Great_Vibes, Nunito } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { AccountLinks } from "@/components/AccountLinks";
 import { Logo } from "@/components/Logo";
-import { ReferralPopupMount } from "@/components/ReferralPopupMount";
 import { SearchHeader, SearchHeaderFallback } from "@/components/SearchHeader";
 import { feePercentLabel } from "@/lib/money";
 import "./globals.css";
@@ -50,7 +49,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="sticky top-0 z-40 border-b border-line bg-white pt-[env(safe-area-inset-top)] md:static md:z-auto md:border-0 md:bg-transparent md:pt-0">
             <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3">
               <Logo />
-              <Suspense fallback={<div className="h-11 w-40 shrink-0" />}>
+              <Suspense
+                fallback={
+                  <div className="flex shrink-0 items-center gap-3 sm:gap-4" aria-hidden="true">
+                    <div className="h-10 w-16 animate-pulse rounded-full bg-gray-200" />
+                    <div className="h-4 w-14 animate-pulse rounded bg-gray-200" />
+                  </div>
+                }
+              >
                 <AccountLinks />
               </Suspense>
             </div>
@@ -64,9 +70,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:py-6">{children}</main>
-        <Suspense fallback={null}>
-          <ReferralPopupMount />
-        </Suspense>
         <Analytics />
         <footer className="border-t border-line bg-white pb-[env(safe-area-inset-bottom)]">
           <div className="mx-auto w-full max-w-6xl px-4 py-3 text-xs text-muted sm:space-y-2 sm:py-6 sm:text-sm">

@@ -14,6 +14,7 @@ import {
   recipientAlreadyUnread,
 } from "@/lib/messages";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 
 const OPENABLE = new Set(["active", "reserved", "sold"]);
@@ -74,10 +75,15 @@ export async function sendMessage(_state: MessageState, formData: FormData): Pro
   let imageType: string | null = null;
   if (file) {
     try {
-      imageType = messageImageType(file);
+      imageType = await messageImageType(file);
     } catch (error) {
       return { error: error instanceof Error ? error.message : "Use a JPG, PNG, or WebP image.", sent: 0 };
     }
+  }
+
+  const limited = await checkRateLimit(`message:${user.id}`, 10, 60 * 60 * 1000);
+  if (!limited.allowed) {
+    return { error: "You're sending messages too quickly. Try again later.", sent: 0 };
   }
 
   const messageId = randomUUID();

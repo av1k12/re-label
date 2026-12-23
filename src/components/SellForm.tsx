@@ -4,7 +4,7 @@ import { startTransition, useActionState, useRef, useState, type ChangeEvent, ty
 import { saveListing, type ListingFormState } from "@/lib/actions/listings";
 import { DeleteListingButton } from "@/components/DeleteListingButton";
 import { InitialsInput } from "@/components/InitialsInput";
-import { CONDITIONS, DEPARTMENTS } from "@/lib/catalog";
+import { CONDITIONS, DEPARTMENTS, SIZES } from "@/lib/catalog";
 import { centsToDollarInput } from "@/lib/money";
 import { primaryButton, secondaryButton, textArea, textInput } from "@/lib/styles";
 
@@ -17,6 +17,7 @@ export type SellFormValues = {
   description: string;
   department: string;
   condition: string;
+  size: string;
   priceCents: number;
   shippingCents: number;
   quantity: number;
@@ -68,7 +69,7 @@ export function SellForm({ listing, feeLabel }: { listing?: SellFormValues; feeL
         <input name="title" required defaultValue={listing?.title ?? ""} maxLength={80} className={`${textInput} mt-1`} />
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <label className="block text-sm font-medium">
           Department
           <select
@@ -89,6 +90,16 @@ export function SellForm({ listing, feeLabel }: { listing?: SellFormValues; feeL
             {CONDITIONS.map((condition) => (
               <option key={condition} value={condition}>
                 {condition}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">
+          Size
+          <select name="size" defaultValue={listing?.size ?? "Not applicable"} className={`${textInput} mt-1`}>
+            {SIZES.map((size) => (
+              <option key={size} value={size}>
+                {size}
               </option>
             ))}
           </select>

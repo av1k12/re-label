@@ -1,12 +1,22 @@
 import { listingIsPublic } from "@/lib/initial-watches";
 import { GIFT_CENTS, GIFT_LIMIT, GIFT_LISTINGS } from "@/lib/gift-card";
 import { prisma } from "@/lib/prisma";
+import { emailVerified } from "@/lib/verification";
 
 export async function countListingForPromo(listingId: string) {
   await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`LOCK TABLE "PromoGrant" IN EXCLUSIVE MODE`;
     const listing = await tx.listing.findUnique({ where: { id: listingId } });
     if (!listing || listing.promoCounted || !listingIsPublic(listing.status)) return;
+
+    // Unverified sellers earn nothing yet. Return without marking the
+    // listing promoCounted so the grant can still happen once they verify
+    // (the verify-email page runs this catch-up on success).
+    const seller = await tx.user.findUnique({
+      where: { id: listing.sellerId },
+      select: { emailVerifiedAt: true },
+    });
+    if (!seller || !emailVerified(seller)) return;
 
     await tx.listing.update({ where: { id: listing.id }, data: { promoCounted: true } });
     const counted = await tx.listing.count({

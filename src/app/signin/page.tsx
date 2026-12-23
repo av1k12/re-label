@@ -13,9 +13,22 @@ export default function SignInPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <Suspense fallback={<AuthCardSkeleton />}>
       <SignInContent searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+function AuthCardSkeleton() {
+  return (
+    <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6" aria-hidden="true">
+      <div className="h-8 w-32 animate-pulse rounded bg-line" />
+      <div className="mt-5 space-y-4">
+        <div className="h-11 animate-pulse rounded-md bg-line" />
+        <div className="h-11 animate-pulse rounded-md bg-line" />
+        <div className="h-11 animate-pulse rounded-full bg-line" />
+      </div>
+    </div>
   );
 }
 
@@ -28,11 +41,15 @@ async function SignInContent({
   const user = await currentUser();
   const params = await searchParams;
   const callbackUrl = safeCallbackPath(readParam(params, "callbackUrl") || "/");
+  const reset = readParam(params, "reset") === "1";
   if (user) redirect(callbackUrl);
 
   return (
     <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
       <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
+      {reset ? (
+        <p className="mt-2 text-sm text-muted">Your password was reset. Sign in with your new password.</p>
+      ) : null}
       <div className="mt-5">
         <CredentialsForm mode="signin" callbackUrl={callbackUrl} />
       </div>

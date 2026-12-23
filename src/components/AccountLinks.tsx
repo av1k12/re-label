@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { SaleBadge } from "@/components/SaleBadge";
+import { cartCount } from "@/lib/actions/cart";
 import { unreadSaleCount } from "@/lib/alerts";
 import { unreadMessageCount } from "@/lib/messages";
 import { currentUser } from "@/lib/session";
@@ -9,14 +10,18 @@ import { primaryButton } from "@/lib/styles";
 export async function AccountLinks() {
   await connection();
   const user = await currentUser();
-  const [saleCount, messageCount] = user
-    ? await Promise.all([unreadSaleCount(user.id), unreadMessageCount(user.id)])
-    : [0, 0];
+  const [saleCount, messageCount, cartItemCount] = user
+    ? await Promise.all([unreadSaleCount(user.id), unreadMessageCount(user.id), cartCount(user.id)])
+    : [0, 0, 0];
 
   return (
     <nav className="flex min-w-0 flex-nowrap items-center justify-end gap-x-3 text-sm sm:gap-x-4" aria-label="Account">
       <Link href="/sell" className={`${primaryButton} shrink-0`}>
         Sell
+      </Link>
+      <Link href="/cart" className="inline-flex shrink-0 items-center text-muted hover:text-foreground">
+        Cart
+        <SaleBadge count={cartItemCount} hidePrefix="/cart" />
       </Link>
       {user ? (
         <>

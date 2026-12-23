@@ -90,6 +90,20 @@ export async function notifyMessageRecipient(input: {
   listingTitle: string;
 }) {
   try {
+    // Cap notification emails to one per conversation per hour. The
+    // newest message is the one being notified about; if the message
+    // before it arrived within the last hour, the recipient was already
+    // emailed about this conversation recently, so skip this one — the
+    // in-app unread badge still surfaces the new message.
+    const recent = await prisma.message.findMany({
+      where: { conversationId: input.conversationId },
+      orderBy: { createdAt: "desc" },
+      take: 2,
+      select: { createdAt: true },
+    });
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    if (recent.length > 1 && recent[1].createdAt > hourAgo) return;
+
     const origin = await getOrigin();
     await sendEmail({
       to: input.recipientEmail,

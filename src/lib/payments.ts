@@ -5,6 +5,7 @@ import { chargeSplit } from "@/lib/gift-card";
 import { deriveListingStatus } from "@/lib/holds";
 import { prisma } from "@/lib/prisma";
 import { getStripe } from "@/lib/stripe";
+import { emailVerified } from "@/lib/verification";
 import type Stripe from "stripe";
 
 function refreshOrderViews(listingId: string) {
@@ -67,12 +68,22 @@ export async function markOrderPaid(
     const referral = await tx.referral.findUnique({
       where: { referredUserId: order.buyerId },
     });
+    // Only complete the referral (and grant the referrer's free-shipping
+    // credit) once the buyer's email is verified. An unverified buyer
+    // leaves the referral pending so it can complete on a later
+    // verified purchase instead of being spent on an unverified one.
     if (referral && referral.status === "pending") {
-      await tx.referral.update({ where: { id: referral.id }, data: { status: "completed" } });
-      await tx.user.update({
-        where: { id: referral.referrerId },
-        data: { freeShippingCredits: { increment: 1 } },
+      const buyer = await tx.user.findUnique({
+        where: { id: order.buyerId },
+        select: { emailVerifiedAt: true },
       });
+      if (buyer && emailVerified(buyer)) {
+        await tx.referral.update({ where: { id: referral.id }, data: { status: "completed" } });
+        await tx.user.update({
+          where: { id: referral.referrerId },
+          data: { freeShippingCredits: { increment: 1 } },
+        });
+      }
     }
     await tx.listing.update({
       where: { id: listing.id },
@@ -118,6 +129,14 @@ export async function markOrderRefunded(orderId: string) {
   const existing = await prisma.order.findUnique({ where: { id: orderId } });
   if (!existing || existing.status === "refunded" || existing.status === "expired") return;
 
+  // Retry-safe refund ordering: the Stripe transfer reversal runs first
+  // and is idempotent (key `gift-reversal-${orderId}`), so if the DB
+  // transaction below throws, the caller can safely retry — the retry
+  // re-issues the same reversal instead of reversing twice, and the
+  // transaction re-checks the order status under a row lock before
+  // touching quantity or credits. A concurrent double-refund therefore
+  // cannot double-restore anything: the second transaction sees the
+  // order already "refunded" and returns without changes.
   if (existing.creditTransferId) {
     const stripe = getStripe();
     if (!stripe) throw new Error("Stripe is not configured");
@@ -133,6 +152,7 @@ export async function markOrderRefunded(orderId: string) {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${existing.listingId} FOR UPDATE`;
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order || order.status === "refunded") return;
+    if (order.status !== "paid" && order.status !== "shipped") return;
     const listing = await tx.listing.findUnique({ where: { id: order.listingId } });
     if (!listing) return;
 
@@ -165,15 +185,44 @@ export async function markOrderRefunded(orderId: string) {
 }
 
 export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
-  const orderId = session.metadata?.orderId;
-  if (!orderId || session.payment_status !== "paid") return;
+  if (session.payment_status !== "paid") return;
   const paymentIntentId =
     typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+  const address = addressFromStripe(session);
+
+  // Cart sessions carry several orders: metadata.orderIds is a
+  // comma-separated list. The session amount_total is the sum across
+  // those orders, so per-order amount validation must be skipped for
+  // them (amountTotal: null); markOrderPaid still validates each order
+  // individually when a total is supplied.
+  const orderIds = session.metadata?.orderIds
+    ?.split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (orderIds && orderIds.length > 0) {
+    for (const [index, orderId] of orderIds.entries()) {
+      // Order.stripePaymentIntentId is @unique and a cart session shares
+      // one payment intent across orders, so only the first order records
+      // it; stamping it on every order would fail with a unique violation
+      // and leave the later orders unfulfilled.
+      await markOrderPaid(orderId, {
+        paymentIntentId: index === 0 ? paymentIntentId : null,
+        checkoutSessionId: session.id,
+        amountTotal: null,
+        address,
+      });
+      await paySellerCreditShortfall(orderId);
+    }
+    return;
+  }
+
+  const orderId = session.metadata?.orderId;
+  if (!orderId) return;
   await markOrderPaid(orderId, {
     paymentIntentId,
     checkoutSessionId: session.id,
     amountTotal: session.amount_total,
-    address: addressFromStripe(session),
+    address,
   });
   await paySellerCreditShortfall(orderId);
 }
@@ -190,21 +239,46 @@ export async function handleStripeEvent(event: Stripe.Event) {
 
   if (event.type === "checkout.session.expired") {
     const session = event.data.object as Stripe.Checkout.Session;
+    const { releaseOrderHold } = await import("@/lib/holds");
+    // Cart sessions carry several orders in metadata.orderIds; a single
+    // checkout carries one order in metadata.orderId.
+    const orderIds = session.metadata?.orderIds
+      ?.split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    if (orderIds && orderIds.length > 0) {
+      for (const orderId of orderIds) await releaseOrderHold(orderId);
+      return;
+    }
     const orderId = session.metadata?.orderId;
     if (!orderId) return;
-    const { releaseOrderHold } = await import("@/lib/holds");
     await releaseOrderHold(orderId);
     return;
   }
 
   if (event.type === "charge.refunded") {
     const charge = event.data.object as Stripe.Charge;
+    // A partial refund must not mark the order refunded: the buyer still
+    // has a (partly) paid order. Only a full refund refunds the orders.
+    if (charge.amount_refunded < charge.amount) return;
     const paymentIntentId =
       typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
     if (!paymentIntentId) return;
     const order = await prisma.order.findUnique({ where: { stripePaymentIntentId: paymentIntentId } });
     if (!order) return;
-    await markOrderRefunded(order.id);
+    // A cart session shares one payment intent across several orders, but
+    // only the first order records it (the column is @unique). Every order
+    // in the session shares its stripeCheckoutSessionId, so refund all of
+    // them; a single-order checkout has no siblings and refunds just itself.
+    const orders = order.stripeCheckoutSessionId
+      ? await prisma.order.findMany({
+          where: { stripeCheckoutSessionId: order.stripeCheckoutSessionId },
+          select: { id: true },
+        })
+      : [{ id: order.id }];
+    for (const sibling of orders) {
+      await markOrderRefunded(sibling.id);
+    }
   }
 }
 
@@ -217,6 +291,22 @@ export async function syncCheckoutSession(sessionId: string, buyerId?: string) {
     if (buyerId && orderId) {
       const order = await prisma.order.findUnique({ where: { id: orderId }, select: { buyerId: true } });
       if (!order || order.buyerId !== buyerId) return;
+    }
+    // Cart sessions carry orderIds instead of orderId; the buyer check
+    // above must apply to them too, or anyone could sync (fulfill) another
+    // buyer's cart session by guessing its id.
+    if (buyerId) {
+      const orderIds = session.metadata?.orderIds
+        ?.split(",")
+        .map((id) => id.trim())
+        .filter(Boolean);
+      if (orderIds && orderIds.length > 0) {
+        const own = await prisma.order.findFirst({
+          where: { id: { in: orderIds }, buyerId },
+          select: { id: true },
+        });
+        if (!own) return;
+      }
     }
     await fulfillCheckoutSession(session);
   } catch (error) {

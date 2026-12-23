@@ -12,11 +12,15 @@ import { markOrderPaid, markOrderRefunded, paySellerCreditShortfall } from "@/li
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { getStripe, stripeConfigured, stripeMessage } from "@/lib/stripe";
+import { emailVerified } from "@/lib/verification";
 
 export type CheckoutState = { error: string | null };
 
 export async function startCheckout(_state: CheckoutState, formData: FormData): Promise<CheckoutState> {
   const user = await requireUser();
+  if (!emailVerified(user)) {
+    return { error: "Verify your email before checking out." };
+  }
   const listingId = String(formData.get("listingId") ?? "");
   const stripe = getStripe();
   if (!stripe || !stripeConfigured()) {
@@ -243,11 +247,14 @@ export async function refundOrder(formData: FormData) {
 
   try {
     if (order.stripePaymentIntentId) {
-      await stripe.refunds.create({
-        payment_intent: order.stripePaymentIntentId,
-        reverse_transfer: true,
-        refund_application_fee: true,
-      });
+      await stripe.refunds.create(
+        {
+          payment_intent: order.stripePaymentIntentId,
+          reverse_transfer: true,
+          refund_application_fee: true,
+        },
+        { idempotencyKey: order.id },
+      );
     }
     await markOrderRefunded(order.id);
   } catch (error) {

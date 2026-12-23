@@ -21,7 +21,26 @@ export default function ListingPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading listing…</p>}>
+    <Suspense
+      fallback={
+        <div className="space-y-6 lg:space-y-8" aria-hidden="true">
+          <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-8">
+            <div className="aspect-square animate-pulse rounded-2xl bg-line/60" />
+            <div className="space-y-4">
+              <div className="h-4 w-24 animate-pulse rounded bg-line/60" />
+              <div className="h-8 w-3/4 animate-pulse rounded bg-line/60" />
+              <div className="h-10 w-32 animate-pulse rounded bg-line/60" />
+              <div className="h-24 animate-pulse rounded-lg bg-line/60" />
+            </div>
+          </div>
+          <div className="max-w-3xl space-y-3">
+            <div className="h-6 w-40 animate-pulse rounded bg-line/60" />
+            <div className="h-4 w-full animate-pulse rounded bg-line/60" />
+            <div className="h-4 w-2/3 animate-pulse rounded bg-line/60" />
+          </div>
+        </div>
+      }
+    >
       <ListingDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -48,7 +67,7 @@ async function ListingDetail({
     where: { id },
     include: {
       images: { orderBy: { sortOrder: "asc" } },
-      seller: true,
+      seller: { select: { id: true, name: true, createdAt: true, stripeOnboardingComplete: true } },
     },
   });
   if (!listing || listing.status === "removed" || (listing.status === "draft" && listing.sellerId !== user?.id)) {
@@ -105,6 +124,14 @@ async function ListingDetail({
       </div>
       <section className="max-w-3xl">
         <h2 className="text-lg font-semibold">About this item</h2>
+        {listing.size && listing.size !== "Not applicable" ? (
+          <dl className="mt-3 flex gap-6 text-sm">
+            <div className="flex gap-2">
+              <dt className="text-muted">Size</dt>
+              <dd className="font-medium">{listing.size}</dd>
+            </div>
+          </dl>
+        ) : null}
         <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{listing.description}</p>
       </section>
     </article>

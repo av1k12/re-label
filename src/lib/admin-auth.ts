@@ -15,8 +15,12 @@ export function adminPasswordMatches(input: string) {
 
 function adminToken() {
   const secret = process.env.AUTH_SECRET;
-  if (!secret || !process.env.ADMIN_PASSWORD) return null;
-  return createHmac("sha256", secret).update("re-label-admin").digest("base64url");
+  const password = process.env.ADMIN_PASSWORD;
+  if (!secret || !password) return null;
+  // Bind the token to the current admin password hash so rotating
+  // ADMIN_PASSWORD invalidates every existing session cookie.
+  const passwordHash = createHash("sha256").update(password).digest("hex");
+  return createHmac("sha256", secret).update(`re-label-admin:${passwordHash}`).digest("base64url");
 }
 
 export async function adminAuthed() {
@@ -39,7 +43,7 @@ export async function setAdminCookie() {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/admin",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: 4 * 60 * 60,
   });
   return true;
 }

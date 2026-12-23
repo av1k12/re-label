@@ -13,9 +13,24 @@ export default function SignUpPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   return (
-    <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+    <Suspense fallback={<AuthCardSkeleton />}>
       <SignUpContent searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+function AuthCardSkeleton() {
+  return (
+    <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6" aria-hidden="true">
+      <div className="h-8 w-48 animate-pulse rounded bg-line" />
+      <div className="mt-2 h-4 w-64 animate-pulse rounded bg-line" />
+      <div className="mt-5 space-y-4">
+        <div className="h-11 animate-pulse rounded-md bg-line" />
+        <div className="h-11 animate-pulse rounded-md bg-line" />
+        <div className="h-11 animate-pulse rounded-md bg-line" />
+        <div className="h-11 animate-pulse rounded-full bg-line" />
+      </div>
+    </div>
   );
 }
 

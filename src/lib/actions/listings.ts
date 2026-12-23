@@ -10,6 +10,7 @@ import { deleteStoredImage, filesFromForm, saveListingImage } from "@/lib/storag
 import { deriveListingStatus } from "@/lib/holds";
 import { countListingForPromo } from "@/lib/promo";
 import { listingIsPublic, notifyInitialWatches } from "@/lib/initial-watches";
+import { emailVerified } from "@/lib/verification";
 
 export type ListingFormState = { error: string | null };
 
@@ -33,6 +34,9 @@ export async function saveListing(
 
   const listingId = String(formData.get("listingId") ?? "");
   const intent = String(formData.get("intent") ?? "draft");
+  if (intent === "publish" && !emailVerified(user)) {
+    return { error: "Verify your email before publishing a listing." };
+  }
   const files = filesFromForm(formData);
 
   try {
@@ -190,6 +194,7 @@ export async function deleteListing(formData: FormData) {
       where: { id: listing.id },
       data: { status: "removed", quantity: 0, reservedUntil: null },
     });
+    await Promise.all(listing.images.map((image) => deleteStoredImage(image.url)));
   } else {
     await prisma.listing.delete({ where: { id: listing.id } });
     await Promise.all(listing.images.map((image) => deleteStoredImage(image.url)));

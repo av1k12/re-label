@@ -10,6 +10,7 @@ export type CardListing = {
   priceCents: number;
   originalPriceCents?: number | null;
   condition: string;
+  size?: string | null;
   department: string;
   images: { url: string }[];
 };
@@ -47,6 +48,7 @@ export function ListingCard({ listing }: { listing: CardListing }) {
         </p>
         <p className="text-sm text-muted">
           {listing.condition} · {departmentLabel(listing.department)}
+          {listing.size && listing.size !== "Not applicable" ? ` · Size ${listing.size}` : ""}
         </p>
       </div>
     </Link>

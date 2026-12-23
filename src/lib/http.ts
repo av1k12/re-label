@@ -23,9 +23,13 @@ export function readParam(
 }
 
 export async function getOrigin() {
+  // Trust the configured canonical origin first; only fall back to the
+  // request host headers when AUTH_URL is unset (e.g. local dev), since
+  // those headers are client-controlled and must not be trusted.
+  if (process.env.AUTH_URL) return process.env.AUTH_URL;
   const headerList = await headers();
   const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
   const proto = headerList.get("x-forwarded-proto") ?? "http";
   if (host) return `${proto}://${host}`;
-  return process.env.AUTH_URL ?? "http://localhost:3000";
+  return "http://localhost:3000";
 }

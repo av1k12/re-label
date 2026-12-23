@@ -18,7 +18,7 @@ export default function SellPage() {
 
 async function SellContent() {
   await connection();
-  await requireUser();
+  await requireUser("/sell");
   const spotsLeft = await promoSpotsLeft();
   return (
     <div className="mx-auto max-w-2xl">

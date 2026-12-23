@@ -12,6 +12,8 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
+const PAGE_SIZE = 50;
+
 export default function AdminPage({
   searchParams,
 }: {
@@ -28,6 +30,28 @@ function when(date: Date) {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+function PageNav({ page, hasPrev, hasNext }: { page: number; hasPrev: boolean; hasNext: boolean }) {
+  return (
+    <div className="flex items-center gap-4 text-sm">
+      {hasPrev ? (
+        <a href={`/admin?page=${page - 1}`} className="text-muted hover:text-foreground">
+          ← Previous
+        </a>
+      ) : (
+        <span className="text-muted opacity-50">← Previous</span>
+      )}
+      <span className="text-muted">Page {page}</span>
+      {hasNext ? (
+        <a href={`/admin?page=${page + 1}`} className="text-muted hover:text-foreground">
+          Next →
+        </a>
+      ) : (
+        <span className="text-muted opacity-50">Next →</span>
+      )}
+    </div>
+  );
+}
+
 async function AdminContent({
   searchParams,
 }: {
@@ -36,7 +60,9 @@ async function AdminContent({
   await connection();
   const params = await searchParams;
   if (!(await adminAuthed())) {
-    const wrong = readParam(params, "error") === "1";
+    const error = readParam(params, "error");
+    const wrong = error === "1";
+    const locked = error === "locked";
     return (
       <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
         <h1 className="text-2xl font-semibold tracking-tight">Desk</h1>
@@ -47,6 +73,7 @@ async function AdminContent({
           </label>
           <input id="password" name="password" type="password" autoComplete="current-password" className={textInput} />
           {wrong ? <p className="text-sm text-danger">That password is wrong.</p> : null}
+          {locked ? <p className="text-sm text-danger">Too many attempts. Try again later.</p> : null}
           <button type="submit" className={primaryButton}>
             Open
           </button>
@@ -55,35 +82,71 @@ async function AdminContent({
     );
   }
 
-  const [users, listings, orders, messages, reviews, watches, grants, referrals] = await Promise.all([
+  const rawPage = Number.parseInt(readParam(params, "page") || "1", 10);
+  const page = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1;
+  const skip = (page - 1) * PAGE_SIZE;
+  // Recent activity merges three sources, so each source is fetched up to
+  // the end of the current page and the merged list is sliced to this page.
+  const activityWindow = page * PAGE_SIZE;
+
+  const [
+    users,
+    userCount,
+    listingCount,
+    orderCount,
+    messages,
+    reviews,
+    watches,
+    completedReferrals,
+    listings,
+    orders,
+    recentUsers,
+    grants,
+    referrals,
+  ] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "desc" },
+      take: PAGE_SIZE,
+      skip,
       include: {
         _count: {
           select: { listings: true, orders: true, reviewsWritten: true, messagesSent: true, savedListings: true },
         },
       },
     }),
+    prisma.user.count(),
+    prisma.listing.count(),
+    prisma.order.count({ where: { status: { not: "expired" } } }),
+    prisma.message.count(),
+    prisma.review.count(),
+    prisma.initialWatch.count(),
+    prisma.referral.count({ where: { status: "completed" } }),
     prisma.listing.findMany({
       orderBy: { createdAt: "desc" },
+      take: activityWindow,
       include: { seller: { select: { name: true } } },
     }),
     prisma.order.findMany({
       orderBy: { createdAt: "desc" },
+      take: activityWindow,
       include: {
         buyer: { select: { name: true } },
         listing: { select: { title: true, initials: true, sellerId: true, seller: { select: { name: true } } } },
       },
     }),
-    prisma.message.count(),
-    prisma.review.count(),
-    prisma.initialWatch.count(),
+    prisma.user.findMany({
+      orderBy: { createdAt: "desc" },
+      take: activityWindow,
+      select: { name: true, createdAt: true },
+    }),
     prisma.promoGrant.findMany({
       orderBy: { createdAt: "asc" },
+      take: PAGE_SIZE,
       include: { user: { select: { name: true, email: true, creditCents: true } } },
     }),
     prisma.referral.findMany({
       orderBy: { createdAt: "desc" },
+      take: PAGE_SIZE,
       include: {
         referrer: { select: { name: true } },
         referredUser: { select: { name: true } },
@@ -91,14 +154,19 @@ async function AdminContent({
     }),
   ]);
 
+  // Sales counts only for the users shown on this page, so the query stays
+  // bounded instead of loading every order.
+  const sellerOrders = await prisma.order.findMany({
+    where: { status: { not: "expired" }, listing: { sellerId: { in: users.map((user) => user.id) } } },
+    select: { listing: { select: { sellerId: true } } },
+  });
   const salesBySeller = new Map<string, number>();
-  for (const order of orders) {
-    if (order.status === "expired") continue;
+  for (const order of sellerOrders) {
     salesBySeller.set(order.listing.sellerId, (salesBySeller.get(order.listing.sellerId) ?? 0) + 1);
   }
 
-  const activity = [
-    ...users.map((user) => ({
+  const mergedActivity = [
+    ...recentUsers.map((user) => ({
       at: user.createdAt,
       text: `${user.name} joined`,
     })),
@@ -112,18 +180,22 @@ async function AdminContent({
         at: order.createdAt,
         text: `${order.buyer.name} ${order.status} ${order.listing.initials} ${order.listing.title} from ${order.listing.seller.name} · ${formatMoney(order.amountCents + order.shippingCents)}`,
       })),
-  ]
-    .sort((a, b) => b.at.getTime() - a.at.getTime())
-    .slice(0, 40);
+  ].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const activity = mergedActivity.slice(skip, skip + PAGE_SIZE);
+
+  const hasMorePeople = skip + users.length < userCount;
+  const hasMoreActivity = mergedActivity.length > skip + PAGE_SIZE;
+  const hasPrev = page > 1;
+  const hasNext = hasMorePeople || hasMoreActivity;
 
   const cards = [
-    ["Users", String(users.length)],
-    ["Listings", String(listings.length)],
-    ["Orders", String(orders.filter((order) => order.status !== "expired").length)],
+    ["Users", String(userCount)],
+    ["Listings", String(listingCount)],
+    ["Orders", String(orderCount)],
     ["Messages", String(messages)],
     ["Reviews", String(reviews)],
     ["Initial alerts", String(watches)],
-    ["Referrals", String(referrals.filter((referral) => referral.status === "completed").length)],
+    ["Referrals", String(completedReferrals)],
   ];
 
   return (
@@ -165,6 +237,8 @@ async function AdminContent({
             </li>
           ))}
         </ul>
+        {users.length === 0 ? <p className="text-sm text-muted">No people on this page.</p> : null}
+        <PageNav page={page} hasPrev={hasPrev} hasNext={hasNext} />
       </section>
 
       <section className="space-y-3">
@@ -172,18 +246,23 @@ async function AdminContent({
         {grants.length === 0 ? (
           <p className="text-sm text-muted">No one has earned a gift card yet.</p>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
-            {grants.map((grant) => (
-              <li key={grant.id} className="px-4 py-3 text-sm">
-                <p className="font-medium">{grant.user.name}</p>
-                <p className="text-muted">{grant.user.email}</p>
-                <p className="mt-1">
-                  {formatMoney(grant.amountCents)} on {when(grant.createdAt)} · {formatMoney(grant.user.creditCents)}{" "}
-                  left
-                </p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+              {grants.map((grant) => (
+                <li key={grant.id} className="px-4 py-3 text-sm">
+                  <p className="font-medium">{grant.user.name}</p>
+                  <p className="text-muted">{grant.user.email}</p>
+                  <p className="mt-1">
+                    {formatMoney(grant.amountCents)} on {when(grant.createdAt)} · {formatMoney(grant.user.creditCents)}{" "}
+                    left
+                  </p>
+                </li>
+              ))}
+            </ul>
+            {grants.length === PAGE_SIZE ? (
+              <p className="text-sm text-muted">Showing the first {PAGE_SIZE} gift cards.</p>
+            ) : null}
+          </>
         )}
       </section>
 
@@ -192,18 +271,23 @@ async function AdminContent({
         {referrals.length === 0 ? (
           <p className="text-sm text-muted">No referrals yet.</p>
         ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
-            {referrals.map((referral) => (
-              <li key={referral.id} className="px-4 py-3 text-sm">
-                <p className="font-medium">
-                  {referral.referrer.name} invited {referral.referredUser.name}
-                </p>
-                <p className="text-muted">
-                  {referral.status} · {when(referral.createdAt)}
-                </p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
+              {referrals.map((referral) => (
+                <li key={referral.id} className="px-4 py-3 text-sm">
+                  <p className="font-medium">
+                    {referral.referrer.name} invited {referral.referredUser.name}
+                  </p>
+                  <p className="text-muted">
+                    {referral.status} · {when(referral.createdAt)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+            {referrals.length === PAGE_SIZE ? (
+              <p className="text-sm text-muted">Showing the first {PAGE_SIZE} referrals.</p>
+            ) : null}
+          </>
         )}
       </section>
 
@@ -221,6 +305,7 @@ async function AdminContent({
             ))}
           </ul>
         )}
+        <PageNav page={page} hasPrev={hasPrev} hasNext={hasNext} />
       </section>
     </div>
   );

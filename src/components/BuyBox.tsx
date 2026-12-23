@@ -5,6 +5,7 @@ import Link from "next/link";
 import { startCheckout, type CheckoutState } from "@/lib/actions/commerce";
 import { openSellerThread } from "@/lib/actions/messages";
 import { toggleSaved } from "@/lib/actions/listings";
+import { AddToCartButton } from "@/components/AddToCartButton";
 import { Stars } from "@/components/Stars";
 import { creditToApply } from "@/lib/gift-card";
 import { formatMoney, percentOff } from "@/lib/money";
@@ -151,6 +152,16 @@ export function BuyBox({
             </button>
           </form>
         )}
+
+        {!ownListing && !sold && available >= 1 ? (
+          signedIn ? (
+            <AddToCartButton listingId={listingId} />
+          ) : (
+            <Link href={`/signin?callbackUrl=/listing/${listingId}`} className={`${secondaryButton} w-full`}>
+              Add to Cart
+            </Link>
+          )
+        ) : null}
 
         {!ownListing && !sold && !freeShipping && shippingCents > 0 ? (
           <p className="rounded-md bg-blush px-3 py-2 text-center text-sm">

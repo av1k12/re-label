@@ -9,22 +9,35 @@ import { syncBuyerOrders } from "@/lib/payments";
 import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { ListingGrid } from "@/components/ListingCard";
 import { SignOutButton } from "@/components/SignOutButton";
+import { resendVerificationEmail } from "@/lib/actions/auth";
+import { readParam } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { secondaryButton } from "@/lib/styles";
 
 export const metadata = { title: "Account" };
 
-export default function AccountPage() {
+export default function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted">Loading account…</p>}>
-      <AccountContent />
+      <AccountContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AccountContent() {
+async function AccountContent({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await connection();
   const user = await requireUser();
+  const params = await searchParams;
+  const resent = readParam(params, "resent") === "1";
   await syncBuyerOrders(user.id);
   const [saved, listings, purchases, counted, grants, ownGrant, referralCount, sourcedCount] = await Promise.all([
     prisma.savedListing.findMany({
@@ -55,6 +68,21 @@ async function AccountContent() {
 
   return (
     <div className="space-y-8">
+      {!user.emailVerifiedAt ? (
+        <section className="rounded-lg border border-line bg-blush p-5">
+          <h2 className="font-semibold">Verify your email to list and buy</h2>
+          <p className="mt-1 text-sm text-muted">
+            We sent a verification link to {user.email}. Verify it to unlock listing, buying, and promo rewards.
+          </p>
+          {resent ? <p className="mt-2 text-sm text-muted">Verification email sent. Check your inbox.</p> : null}
+          <form action={resendVerificationEmail} className="mt-3">
+            <input type="hidden" name="redirectTo" value="/account" />
+            <button type="submit" className={secondaryButton}>
+              Resend verification email
+            </button>
+          </form>
+        </section>
+      ) : null}
       <section className="rounded-lg border border-line bg-white p-5">
         <h1 className="text-2xl font-semibold tracking-tight">{user.name}</h1>
         <p className="mt-1 text-sm text-muted">{user.email}</p>

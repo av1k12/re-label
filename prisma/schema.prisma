@@ -15,10 +15,13 @@ model User {
   name                     String
   stripeAccountId          String?        @unique
   stripeOnboardingComplete Boolean        @default(false)
+  emailVerifiedAt          DateTime?
   createdAt                DateTime       @default(now())
   listings                 Listing[]
   orders                   Order[]        @relation("BuyerOrders")
   savedListings            SavedListing[]
+  verificationTokens       VerificationToken[]
+  cartItems                CartItem[]
   reviewsWritten           Review[]       @relation("ReviewsWritten")
   reviewsReceived          Review[]       @relation("ReviewsReceived")
   buyerConversations       Conversation[] @relation("BuyerConversations")
@@ -44,6 +47,7 @@ model Listing {
   description   String
   department    String
   condition     String
+  size          String?
   priceCents    Int
   shippingCents Int
   quantity      Int
@@ -59,6 +63,7 @@ model Listing {
   images        ListingImage[]
   orders        Order[]
   savedBy       SavedListing[]
+  cartItems     CartItem[]
   conversations Conversation[]
 
   @@index([initials])
@@ -85,7 +90,7 @@ model Order {
   amountCents             Int
   shippingCents           Int
   feeCents                Int
-  stripeCheckoutSessionId String?   @unique
+  stripeCheckoutSessionId String?
   stripePaymentIntentId   String?   @unique
   status                  String
   shippingAddress         Json?
@@ -215,4 +220,37 @@ model InitialWatchSend {
 
   @@unique([watchId, listingId])
   @@index([listingId])
+}
+
+model VerificationToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose    String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, purpose])
+}
+
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+  @@index([userId])
 }

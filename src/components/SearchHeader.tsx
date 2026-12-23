@@ -99,5 +99,24 @@ function chipClass(active: boolean) {
 }
 
 export function SearchHeaderFallback() {
-  return <div className="h-32" />;
+  return (
+    <div aria-hidden="true">
+      <div className="flex flex-col gap-2 pb-1 sm:gap-3">
+        <div className="h-11 animate-pulse rounded-full bg-gray-200 sm:h-12" />
+        <div className="flex items-center gap-3">
+          <div className="h-4 w-10 animate-pulse rounded bg-gray-200" />
+          <div className="h-9 w-32 animate-pulse rounded-full bg-gray-200" />
+        </div>
+      </div>
+      <div className="flex gap-1 overflow-hidden px-0 pb-2 pt-1 md:pb-3 md:pt-2">
+        {[64, 84, 56, 64, 104, 92, 64].map((width, index) => (
+          <div
+            key={index}
+            style={{ width }}
+            className="h-9 shrink-0 animate-pulse rounded-full bg-gray-200"
+          />
+        ))}
+      </div>
+    </div>
+  );
 }
