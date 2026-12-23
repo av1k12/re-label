@@ -243,6 +243,20 @@ model RateLimitEvent {
   @@index([key, createdAt])
 }
 
+// One row per admin login. Only the token hash is stored; the raw token
+// lives in the admin's cookie. A session is valid only while unexpired
+// and bound to the current ADMIN_PASSWORD hash, so rotating the password
+// invalidates every existing session.
+model AdminSession {
+  id           String   @id @default(cuid())
+  tokenHash    String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@index([expiresAt])
+}
+
 model CartItem {
   id        String   @id @default(cuid())
   userId    String

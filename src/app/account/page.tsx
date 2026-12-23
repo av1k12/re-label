@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { departmentLabel } from "@/lib/catalog";
-import { GIFT_LIMIT, GIFT_LISTINGS } from "@/lib/gift-card";
+import { GIFT_LIMIT, GIFT_LISTINGS, GIFT_SALES } from "@/lib/gift-card";
 import { formatMoney } from "@/lib/money";
 import { buyerStatusLabel } from "@/lib/order-status";
 import { syncBuyerOrders } from "@/lib/payments";
@@ -39,7 +39,7 @@ async function AccountContent({
   const params = await searchParams;
   const resent = readParam(params, "resent") === "1";
   await syncBuyerOrders(user.id);
-  const [saved, listings, purchases, counted, grants, ownGrant, referralCount, sourcedCount] = await Promise.all([
+  const [saved, listings, purchases, counted, sales, grants, ownGrant, referralCount, sourcedCount] = await Promise.all([
     prisma.savedListing.findMany({
       where: { userId: user.id, listing: { status: { in: ["active", "reserved", "sold"] } } },
       include: {
@@ -59,6 +59,9 @@ async function AccountContent({
       take: 6,
     }),
     prisma.listing.count({ where: { sellerId: user.id, promoCounted: true } }),
+    prisma.order.count({
+      where: { listing: { sellerId: user.id }, status: { in: ["paid", "shipped"] } },
+    }),
     prisma.promoGrant.count(),
     prisma.promoGrant.findUnique({ where: { userId: user.id } }),
     prisma.referral.count({ where: { referrerId: user.id, status: "completed" } }),
@@ -92,8 +95,8 @@ async function AccountContent({
         ) : null}
         {!ownGrant && spotsLeft > 0 ? (
           <p className="mt-2 text-sm text-muted">
-            {counted} of {GIFT_LISTINGS} published listings toward a $10 gift card. {spotsLeft} of {GIFT_LIMIT} spots
-            left.
+            {counted} of {GIFT_LISTINGS} published listings and {sales} of {GIFT_SALES} sales toward a $10 gift
+            card. {spotsLeft} of {GIFT_LIMIT} spots left.
           </p>
         ) : null}
         <p className="mt-4 text-sm">

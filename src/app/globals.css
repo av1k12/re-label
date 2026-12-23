@@ -37,10 +37,6 @@
     font-family: var(--font-serif), Georgia, serif;
     color: var(--teal);
   }
-
-  li::marker {
-    content: none;
-  }
 }
 
 body {

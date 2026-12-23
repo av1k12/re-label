@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { MAX_INITIALS, normalizeInitials } from "@/lib/initials";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { currentUser } from "@/lib/session";
 
 export type WatchState = { error: string | null; saved: boolean };
@@ -19,6 +20,11 @@ export async function watchInitials(_state: WatchState = initialWatch, formData:
   }
   if (initials.length < 2 || initials.length > MAX_INITIALS) {
     return { error: "Enter at least two initials.", saved: false };
+  }
+
+  const { allowed } = await checkRateLimit(`watch:${user.id}`, 10, 60 * 60 * 1000);
+  if (!allowed) {
+    return { error: "Too many requests. Try again later.", saved: false };
   }
 
   await prisma.initialWatch.upsert({

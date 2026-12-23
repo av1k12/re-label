@@ -12,7 +12,7 @@ export function middleware(request: NextRequest) {
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' https://va.vercel-scripts.com`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https:",
+    "img-src 'self' data: https://*.supabase.co",
     "connect-src 'self' https://*.supabase.co",
     "font-src 'self' data:",
     "frame-ancestors 'self'",

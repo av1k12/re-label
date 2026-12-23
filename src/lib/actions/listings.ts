@@ -5,6 +5,7 @@ import { refresh, revalidatePath } from "next/cache";
 import { isRedirectError } from "@/lib/http";
 import { parseListingForm, type ParsedListing } from "@/lib/listing-form";
 import { prisma } from "@/lib/prisma";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/session";
 import { deleteStoredImage, filesFromForm, saveListingImage } from "@/lib/storage";
 import { deriveListingStatus } from "@/lib/holds";
@@ -214,6 +215,12 @@ export async function toggleSaved(formData: FormData) {
   const user = await requireUser();
   const listing = await prisma.listing.findUnique({ where: { id: listingId } });
   if (!listing || listing.status === "draft") notFound();
+
+  const { allowed } = await checkRateLimit(`saved:${user.id}`, 30, 60 * 60 * 1000);
+  if (!allowed) {
+    revalidatePath(`/listing/${listingId}`);
+    return;
+  }
 
   const existing = await prisma.savedListing.findUnique({
     where: { userId_listingId: { userId: user.id, listingId } },

@@ -4,6 +4,7 @@ import { addressFromStripe, type ShippingAddress } from "@/lib/address";
 import { chargeSplit } from "@/lib/gift-card";
 import { deriveListingStatus } from "@/lib/holds";
 import { prisma } from "@/lib/prisma";
+import { checkPromoGrant } from "@/lib/promo";
 import { getStripe } from "@/lib/stripe";
 import { emailVerified } from "@/lib/verification";
 import type Stripe from "stripe";
@@ -45,7 +46,13 @@ export async function markOrderPaid(
     const listing = await tx.listing.findUnique({ where: { id: order.listingId } });
     if (!listing) return;
 
-    const quantity = Math.max(0, listing.quantity - 1);
+    // Never fulfill a sold-out item: if the last unit went to another
+    // buyer while this order's hold expired, leave the order unpaid so
+    // the payment can be refunded instead of charging for an item that
+    // no longer exists.
+    if (listing.quantity <= 0) return;
+
+    const quantity = listing.quantity - 1;
     const held = order.status === "pending" ? Math.max(0, listing.held - 1) : listing.held;
     const status = deriveListingStatus(quantity, held);
     if (order.status === "expired" && order.creditCents > 0) {
@@ -95,6 +102,27 @@ export async function markOrderPaid(
       },
     });
   });
+  // A completed sale can finish the promo (5 listings + 2 sales): re-check
+  // the seller's eligibility now that this order is paid. A failure here
+  // must never undo the payment — the grant can be earned on the next
+  // sale or listing instead.
+  const paidOrder = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { status: true, listingId: true },
+  });
+  if (paidOrder?.status === "paid") {
+    const paidListing = await prisma.listing.findUnique({
+      where: { id: paidOrder.listingId },
+      select: { sellerId: true },
+    });
+    if (paidListing) {
+      try {
+        await checkPromoGrant(paidListing.sellerId);
+      } catch (error) {
+        console.error("promo grant check failed:", error);
+      }
+    }
+  }
   refreshOrderViews(existing.listingId);
 }
 
@@ -192,15 +220,31 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
 
   // Cart sessions carry several orders: metadata.orderIds is a
   // comma-separated list. The session amount_total is the sum across
-  // those orders, so per-order amount validation must be skipped for
-  // them (amountTotal: null); markOrderPaid still validates each order
-  // individually when a total is supplied.
+  // those orders (each order's buyer total is amount + shipping - credit),
+  // so validate it against the sum of the expected per-order totals and
+  // pass each order's own total to markOrderPaid for its per-order check.
   const orderIds = session.metadata?.orderIds
     ?.split(",")
     .map((id) => id.trim())
     .filter(Boolean);
   if (orderIds && orderIds.length > 0) {
+    const orders = await prisma.order.findMany({
+      where: { id: { in: orderIds } },
+      select: { id: true, amountCents: true, shippingCents: true, creditCents: true },
+    });
+    if (orders.length !== orderIds.length) {
+      throw new Error("Checkout session references an unknown order.");
+    }
+    const expectedTotal = orders.reduce(
+      (sum, order) => sum + order.amountCents + order.shippingCents - order.creditCents,
+      0,
+    );
+    if (session.amount_total === null || session.amount_total !== expectedTotal) {
+      throw new Error("Paid amount did not match the orders.");
+    }
     for (const [index, orderId] of orderIds.entries()) {
+      const order = orders.find((row) => row.id === orderId);
+      if (!order) throw new Error("Checkout session references an unknown order.");
       // Order.stripePaymentIntentId is @unique and a cart session shares
       // one payment intent across orders, so only the first order records
       // it; stamping it on every order would fail with a unique violation
@@ -208,7 +252,7 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
       await markOrderPaid(orderId, {
         paymentIntentId: index === 0 ? paymentIntentId : null,
         checkoutSessionId: session.id,
-        amountTotal: null,
+        amountTotal: order.amountCents + order.shippingCents - order.creditCents,
         address,
       });
       await paySellerCreditShortfall(orderId);

@@ -17,7 +17,11 @@ function dollars(cents: number | null) {
 }
 
 function csvCell(value: string) {
-  return `"${value.replace(/"/g, '""')}"`;
+  // Neutralize spreadsheet formula injection: a cell starting with =, +,
+  // -, @, tab, or carriage return would run as a formula when the CSV is
+  // opened in Excel. A leading single quote forces it to plain text.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function SourcingExport({ rows }: { rows: Row[] }) {

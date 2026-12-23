@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { CopyAddress } from "@/components/CopyAddress";
 import { SourcingExport } from "@/components/SourcingExport";
 import { formatAddress, readAddress } from "@/lib/address";
+import { isHttpsUrl } from "@/lib/http";
 import { formatMoney } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -74,14 +75,18 @@ async function SourcingContent() {
                       <span className="mr-2 text-rose">{order.listing.initials}</span>
                       {order.listing.title}
                     </p>
-                    <a
-                      href={order.listing.sourceUrl ?? "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-sm font-semibold text-rose"
-                    >
-                      Buy this item
-                    </a>
+                    {isHttpsUrl(order.listing.sourceUrl) ? (
+                      <a
+                        href={order.listing.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sm font-semibold text-rose"
+                      >
+                        Buy this item
+                      </a>
+                    ) : order.listing.sourceUrl ? (
+                      <span className="break-all text-sm text-muted">{order.listing.sourceUrl}</span>
+                    ) : null}
                   </div>
                   {address ? (
                     <div className="mt-3">
@@ -137,14 +142,18 @@ async function SourcingContent() {
                       {` · ${listing.status}`}
                     </p>
                   </div>
-                  <a
-                    href={listing.sourceUrl ?? "#"}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 text-sm font-semibold text-rose"
-                  >
-                    Buy
-                  </a>
+                  {isHttpsUrl(listing.sourceUrl) ? (
+                    <a
+                      href={listing.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 text-sm font-semibold text-rose"
+                    >
+                      Buy
+                    </a>
+                  ) : listing.sourceUrl ? (
+                    <span className="shrink-0 break-all text-sm text-muted">{listing.sourceUrl}</span>
+                  ) : null}
                   <Link href={`/sell/${listing.id}`} className="shrink-0 text-sm font-semibold text-muted">
                     Edit
                   </Link>

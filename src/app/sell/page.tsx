@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { SellForm } from "@/components/SellForm";
-import { GIFT_LIMIT, GIFT_LISTINGS } from "@/lib/gift-card";
+import { GIFT_LIMIT, GIFT_LISTINGS, GIFT_SALES } from "@/lib/gift-card";
 import { feePercentLabel } from "@/lib/money";
 import { promoSpotsLeft } from "@/lib/promo";
 import { requireUser } from "@/lib/session";
@@ -28,7 +28,8 @@ async function SellContent() {
       </p>
       {spotsLeft > 0 ? (
         <p className="mt-2 text-sm">
-          The first {GIFT_LIMIT} people to publish {GIFT_LISTINGS} listings get a $10 gift card. {spotsLeft} spots left.
+          The first {GIFT_LIMIT} people to publish {GIFT_LISTINGS} listings and sell {GIFT_SALES} items get a
+          $10 gift card. {spotsLeft} spots left.
         </p>
       ) : null}
       <div className="mb-4 sm:mb-6" />

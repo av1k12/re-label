@@ -46,7 +46,12 @@ export async function checkRateLimit(
 
 export async function getClientIp(): Promise<string> {
   const headerList = await headers();
+  // Vercel sets x-real-ip to the true client IP; trust that first. The
+  // first x-forwarded-for entry is client-controlled (Vercel appends the
+  // real IP at the end), so never trust it — take the last entry instead.
+  const realIp = headerList.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = headerList.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  return first || "unknown";
+  const entries = forwarded?.split(",").map((part) => part.trim()).filter(Boolean) ?? [];
+  return entries[entries.length - 1] || "unknown";
 }

@@ -9,7 +9,7 @@ import { CopyAddress } from "@/components/CopyAddress";
 import { TrackingLine } from "@/components/TrackingLine";
 import { MarkShippedButton, RefundButton } from "@/components/OrderButtons";
 import { createOnboardingLink, syncStripeAccount } from "@/lib/connect";
-import { readParam } from "@/lib/http";
+import { isHttpsUrl, readParam } from "@/lib/http";
 import { formatMoney } from "@/lib/money";
 import { sellerStatusLabel } from "@/lib/order-status";
 import { syncSellerOrders } from "@/lib/payments";
@@ -127,14 +127,18 @@ async function SalesContent({
                   {order.listing.sourceUrl && order.status !== "refunded" ? (
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface px-3 py-2">
                       <p className="text-sm text-muted">Order this item and ship it to the address below.</p>
-                      <a
-                        href={order.listing.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm font-semibold text-rose"
-                      >
-                        Buy this item
-                      </a>
+                      {isHttpsUrl(order.listing.sourceUrl) ? (
+                        <a
+                          href={order.listing.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sm font-semibold text-rose"
+                        >
+                          Buy this item
+                        </a>
+                      ) : (
+                        <span className="break-all text-sm text-muted">{order.listing.sourceUrl}</span>
+                      )}
                     </div>
                   ) : null}
                   {address ? (

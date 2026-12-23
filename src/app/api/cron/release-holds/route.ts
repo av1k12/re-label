@@ -4,7 +4,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
-  if (secret) {
+  // Fail closed in production: if the secret is unset, refuse to run
+  // rather than letting anyone who finds the path trigger a hold release.
+  // (Locally the secret is usually unset, so the sweep still runs there.)
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      return Response.json({ ok: false, error: "Cron secret is not configured" }, { status: 500 });
+    }
+  } else {
     // Vercel Cron sends `Authorization: Bearer <CRON_SECRET>` when the
     // secret is configured in the project settings.
     const auth = request.headers.get("authorization");
@@ -12,10 +19,6 @@ export async function GET(request: Request) {
       return Response.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
   }
-  // NOTE: if CRON_SECRET is unset, this route is unauthenticated — anyone
-  // who finds the path can trigger a hold release. That is harmless (it
-  // only expires holds that are already past due), but set CRON_SECRET in
-  // production so the endpoint is not publicly triggerable.
 
   try {
     await releaseExpiredHolds();

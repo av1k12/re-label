@@ -17,6 +17,7 @@ import { markOrderPaid, paySellerCreditShortfall } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { currentUser, requireUser } from "@/lib/session";
 import { getStripe, stripeConfigured, stripeMessage } from "@/lib/stripe";
+import { emailVerified } from "@/lib/verification";
 
 export type CartState = { error: string | null; message: string | null };
 
@@ -223,6 +224,9 @@ type SellerGroup = {
  */
 export async function startCartCheckout(formData: FormData) {
   const user = await requireUser();
+  if (!emailVerified(user)) {
+    redirect("/cart?error=Verify%20your%20email%20before%20checking%20out.");
+  }
   const stripe = getStripe();
   if (!stripe || !stripeConfigured()) {
     redirect("/cart?error=Card%20checkout%20needs%20a%20Stripe%20secret%20key%20in%20the%20environment.");
@@ -262,9 +266,9 @@ export async function startCartCheckout(formData: FormData) {
 
   const createdOrderIds: string[] = [];
   const createdSessionIds: string[] = [];
-  const origin = await getOrigin();
 
   try {
+    const origin = await getOrigin();
     // 1. One pending order per listing, group by group, item by item. Each
     // transaction re-locks its listing row and re-checks availability, so an
     // item another buyer just bought can never be charged for.

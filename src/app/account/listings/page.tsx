@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { DeleteListingButton } from "@/components/DeleteListingButton";
 import { departmentLabel } from "@/lib/catalog";
-import { readParam } from "@/lib/http";
+import { isHttpsUrl, readParam } from "@/lib/http";
 import { formatMoney } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -62,14 +62,18 @@ async function ListingsContent({
               </div>
               <div className="flex items-center gap-4">
                 {listing.sourceUrl ? (
-                  <a
-                    href={listing.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm font-semibold text-rose"
-                  >
-                    Buy this item
-                  </a>
+                  isHttpsUrl(listing.sourceUrl) ? (
+                    <a
+                      href={listing.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-semibold text-rose"
+                    >
+                      Buy this item
+                    </a>
+                  ) : (
+                    <span className="break-all text-sm text-muted">{listing.sourceUrl}</span>
+                  )
                 ) : null}
                 <Link href={`/sell/${listing.id}`} className="text-sm font-semibold text-rose">
                   Edit

@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import Link from "next/link";
 import { connection } from "next/server";
-import { resendVerificationEmail } from "@/lib/actions/auth";
+import { resendVerificationEmail, verifyEmailAction } from "@/lib/actions/auth";
 import { readParam } from "@/lib/http";
-import { listingIsPublic } from "@/lib/initial-watches";
 import { prisma } from "@/lib/prisma";
-import { countListingForPromo } from "@/lib/promo";
 import { primaryButton, secondaryButton, textInput } from "@/lib/styles";
 
 export const metadata = { title: "Verify email" };
@@ -27,8 +25,24 @@ async function VerifyEmailContent({
   const params = await searchParams;
   const rawToken = readParam(params, "token").trim();
   const resent = readParam(params, "resent") === "1";
+  const verified = readParam(params, "verified") === "1";
+  const expired = readParam(params, "expired") === "1";
 
-  if (!rawToken) {
+  if (verified) {
+    return (
+      <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Email verified</h1>
+        <p className="mt-2 text-sm text-muted">
+          Thanks — your email is verified. You can now list items and buy.
+        </p>
+        <Link href="/account" className={`${primaryButton} mt-5 w-full`}>
+          Go to your account
+        </Link>
+      </div>
+    );
+  }
+
+  if (!rawToken && !expired) {
     return (
       <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
         <h1 className="text-2xl font-semibold tracking-tight">Verify your email</h1>
@@ -60,7 +74,7 @@ async function VerifyEmailContent({
     }
   }
 
-  if (!token || token.purpose !== "email_verify" || token.usedAt || token.expiresAt < new Date()) {
+  if (!rawToken || expired || !token || token.purpose !== "email_verify" || token.usedAt || token.expiresAt < new Date()) {
     return (
       <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
         <h1 className="text-2xl font-semibold tracking-tight">Verification link expired</h1>
@@ -77,30 +91,21 @@ async function VerifyEmailContent({
     );
   }
 
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: token.userId }, data: { emailVerifiedAt: new Date() } }),
-    prisma.verificationToken.update({ where: { id: token.id }, data: { usedAt: new Date() } }),
-  ]);
-
-  // Catch-up: listings published before verifying never counted toward the
-  // promo while the seller was unverified. Count them now so the grant can
-  // still be earned.
-  const listings = await prisma.listing.findMany({ where: { sellerId: token.userId } });
-  for (const listing of listings) {
-    if (listingIsPublic(listing.status)) {
-      await countListingForPromo(listing.id);
-    }
-  }
-
+  // The token is valid, but visiting this link does not verify the account:
+  // email scanners and link prefetchers follow GET links. The user
+  // confirms with the button below, which consumes the token on POST.
   return (
     <div className="mx-auto max-w-md rounded-lg border border-line bg-white p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Email verified</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Confirm your email</h1>
       <p className="mt-2 text-sm text-muted">
-        Thanks — your email is verified. You can now list items and buy.
+        Click below to verify your email. You can then list items and buy.
       </p>
-      <Link href="/account" className={`${primaryButton} mt-5 w-full`}>
-        Go to your account
-      </Link>
+      <form action={verifyEmailAction} className="mt-5">
+        <input type="hidden" name="token" value={rawToken} />
+        <button type="submit" className={`${primaryButton} w-full`}>
+          Verify my email
+        </button>
+      </form>
     </div>
   );
 }

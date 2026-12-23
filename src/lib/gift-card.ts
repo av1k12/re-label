@@ -1,6 +1,7 @@
 export const GIFT_CENTS = 1000;
 export const GIFT_LIMIT = 15;
 export const GIFT_LISTINGS = 5;
+export const GIFT_SALES = 2;
 const MIN_CHARGE_CENTS = 50;
 
 export function creditToApply(balanceCents: number, totalCents: number) {

@@ -8,10 +8,12 @@ import { AuthError } from "next-auth";
 import { signIn } from "@/auth";
 import { sendEmail } from "@/lib/email";
 import { getOrigin, isRedirectError, safeCallbackPath } from "@/lib/http";
+import { countListingForPromo } from "@/lib/promo";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { referrerForCode, uniqueReferralCode } from "@/lib/referral";
 import { currentUser } from "@/lib/session";
+import { listingIsPublic } from "@/lib/initial-watches";
 
 export type AuthState = { error: string | null; message?: string };
 
@@ -24,16 +26,28 @@ function hashToken(raw: string) {
   return createHash("sha256").update(raw).digest("hex");
 }
 
+function passwordTooLong(password: string) {
+  // bcrypt only uses the first 72 bytes; a longer password would be
+  // silently truncated, so two different long passwords sharing a 72-byte
+  // prefix would match.
+  return new TextEncoder().encode(password).length > 72;
+}
+
 async function createVerificationToken(userId: string, purpose: "email_verify" | "password_reset", hours: number) {
   const raw = randomBytes(32).toString("hex");
-  await prisma.verificationToken.create({
-    data: {
-      userId,
-      purpose,
-      tokenHash: hashToken(raw),
-      expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
-    },
-  });
+  // Invalidate any prior unused token for the same user and purpose, so
+  // only the newest link works.
+  await prisma.$transaction([
+    prisma.verificationToken.deleteMany({ where: { userId, purpose, usedAt: null } }),
+    prisma.verificationToken.create({
+      data: {
+        userId,
+        purpose,
+        tokenHash: hashToken(raw),
+        expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
+      },
+    }),
+  ]);
   return raw;
 }
 
@@ -80,6 +94,7 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
   if (name.length < 1 || name.length > 60) return { error: "Enter your name." };
   if (!emailPattern.test(email)) return { error: "Enter a valid email." };
   if (password.length < 8) return { error: "Use a password of at least 8 characters." };
+  if (passwordTooLong(password)) return { error: "Use a password of 72 characters or fewer." };
 
   const ip = await getClientIp();
   const { allowed } = await checkRateLimit(`signup:${ip}`, 5, 60 * 60 * 1000);
@@ -164,6 +179,14 @@ export async function requestPasswordReset(_state: AuthState, formData: FormData
   // response never reveals whether an account exists for that email.
   const message = "If an account exists for that email, a password reset link is on its way.";
   if (emailPattern.test(email)) {
+    // Rate-limit reset requests per IP and per email so one caller can't
+    // flood a victim's inbox with reset emails.
+    const ip = await getClientIp();
+    const [byIp, byEmail] = await Promise.all([
+      checkRateLimit(`reset-pw:${ip}`, 5, 60 * 60 * 1000),
+      checkRateLimit(`reset-pw:${email}`, 5, 60 * 60 * 1000),
+    ]);
+    if (!byIp.allowed || !byEmail.allowed) return { error: null, message };
     const user = await prisma.user.findUnique({ where: { email } });
     if (user) {
       try {
@@ -187,6 +210,7 @@ export async function resetPasswordAction(_state: AuthState, formData: FormData)
   const password = String(formData.get("password") ?? "");
   if (!rawToken) return { error: "This reset link is invalid." };
   if (password.length < 8) return { error: "Use a password of at least 8 characters." };
+  if (passwordTooLong(password)) return { error: "Use a password of 72 characters or fewer." };
 
   const token = await prisma.verificationToken.findUnique({ where: { tokenHash: hashToken(rawToken) } });
   if (!token || token.purpose !== "password_reset" || token.usedAt || token.expiresAt < new Date()) {
@@ -199,4 +223,35 @@ export async function resetPasswordAction(_state: AuthState, formData: FormData)
     prisma.verificationToken.update({ where: { id: token.id }, data: { usedAt: new Date() } }),
   ]);
   redirect("/signin?reset=1");
+}
+
+// Consumes an email-verification token on POST, never on GET: email
+// scanners and link prefetchers follow GET links, which used to verify
+// the account before the user ever clicked. The verify page shows a
+// confirmation button that posts here.
+export async function verifyEmailAction(formData: FormData): Promise<never> {
+  const rawToken = String(formData.get("token") ?? "").trim();
+  const token = rawToken
+    ? await prisma.verificationToken.findUnique({ where: { tokenHash: hashToken(rawToken) } })
+    : null;
+  if (!token || token.purpose !== "email_verify" || token.usedAt || token.expiresAt < new Date()) {
+    redirect("/verify-email?expired=1");
+  }
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: token.userId }, data: { emailVerifiedAt: new Date() } }),
+    prisma.verificationToken.update({ where: { id: token.id }, data: { usedAt: new Date() } }),
+  ]);
+
+  // Catch-up: listings published before verifying never counted toward the
+  // promo while the seller was unverified. Count them now so the grant can
+  // still be earned.
+  const listings = await prisma.listing.findMany({ where: { sellerId: token.userId } });
+  for (const listing of listings) {
+    if (listingIsPublic(listing.status)) {
+      await countListingForPromo(listing.id);
+    }
+  }
+
+  redirect("/verify-email?verified=1");
 }

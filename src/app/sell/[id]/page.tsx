@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { DeleteListingButton } from "@/components/DeleteListingButton";
 import { SellForm } from "@/components/SellForm";
+import { isHttpsUrl } from "@/lib/http";
 import { feePercentLabel } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -36,14 +37,18 @@ async function EditContent({ params }: { params: Promise<{ id: string }> }) {
             <p className="text-sm font-medium">Where to buy this item</p>
             <p className="text-sm text-muted">Only you can see this link.</p>
           </div>
-          <a
-            href={listing.sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm font-semibold text-rose"
-          >
-            Open the original listing
-          </a>
+          {isHttpsUrl(listing.sourceUrl) ? (
+            <a
+              href={listing.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-semibold text-rose"
+            >
+              Open the original listing
+            </a>
+          ) : (
+            <span className="break-all text-sm text-muted">{listing.sourceUrl}</span>
+          )}
         </div>
       ) : null}
       {listing.status === "sold" || listing.quantity === 0 ? (
