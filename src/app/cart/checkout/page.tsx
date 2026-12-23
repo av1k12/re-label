@@ -81,4 +81,5 @@ async function CartCheckoutContent({
   }
   revalidatePath("/account/orders");
   redirect("/account/orders");
+  return null;
 }
