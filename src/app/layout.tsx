@@ -39,8 +39,6 @@ export const viewport = {
   viewportFit: "cover",
 };
 
-export const instant = false;
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${nunito.variable} ${fraunces.variable} ${greatVibes.variable} h-full antialiased`}>
