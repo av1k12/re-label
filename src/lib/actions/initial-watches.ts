@@ -13,11 +13,10 @@ const initialWatch: WatchState = { error: null, saved: false };
 export async function watchInitials(_state: WatchState = initialWatch, formData: FormData): Promise<WatchState> {
   const initials = normalizeInitials(String(formData.get("initials") ?? ""));
   const user = await currentUser();
-  const email = user?.email.trim().toLowerCase() ?? "";
-
-  if (!email) {
+  if (!user?.email) {
     return { error: "Sign in to get this email.", saved: false };
   }
+  const email = user.email.trim().toLowerCase();
   if (initials.length < 2 || initials.length > MAX_INITIALS) {
     return { error: "Enter at least two initials.", saved: false };
   }
