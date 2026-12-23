@@ -95,9 +95,12 @@ async function AccountContent({
         ) : null}
         {!ownGrant && spotsLeft > 0 ? (
           <p className="mt-2 text-sm text-muted">
-            {counted} of {GIFT_LISTINGS} published listings and {sales} of {GIFT_SALES} sales toward a $10 gift
-            card. {spotsLeft} of {GIFT_LIMIT} spots left.
+            {counted} of {GIFT_LISTINGS} published listings and {sales} of {GIFT_SALES} sales toward $10 cash.{" "}
+            {spotsLeft} of {GIFT_LIMIT} spots left.
           </p>
+        ) : null}
+        {ownGrant?.payoutStatus === "pending" ? (
+          <p className="mt-2 text-sm text-muted">Your $10 cash payout is on its way.</p>
         ) : null}
         <p className="mt-4 text-sm">
           {user.stripeOnboardingComplete ? (

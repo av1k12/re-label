@@ -142,7 +142,7 @@ async function AdminContent({
     prisma.promoGrant.findMany({
       orderBy: { createdAt: "asc" },
       take: PAGE_SIZE,
-      include: { user: { select: { name: true, email: true, creditCents: true } } },
+      include: { user: { select: { name: true, email: true } } },
     }),
     prisma.referral.findMany({
       orderBy: { createdAt: "desc" },
@@ -242,9 +242,9 @@ async function AdminContent({
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Gift cards</h2>
+        <h2 className="text-lg font-semibold">Promo payouts</h2>
         {grants.length === 0 ? (
-          <p className="text-sm text-muted">No one has earned a gift card yet.</p>
+          <p className="text-sm text-muted">No one has earned the promo payout yet.</p>
         ) : (
           <>
             <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
@@ -253,14 +253,14 @@ async function AdminContent({
                   <p className="font-medium">{grant.user.name}</p>
                   <p className="text-muted">{grant.user.email}</p>
                   <p className="mt-1">
-                    {formatMoney(grant.amountCents)} on {when(grant.createdAt)} · {formatMoney(grant.user.creditCents)}{" "}
-                    left
+                    {formatMoney(grant.amountCents)} on {when(grant.createdAt)} ·{" "}
+                    {grant.payoutStatus === "paid" ? "paid" : "payout pending"}
                   </p>
                 </li>
               ))}
             </ul>
             {grants.length === PAGE_SIZE ? (
-              <p className="text-sm text-muted">Showing the first {PAGE_SIZE} gift cards.</p>
+              <p className="text-sm text-muted">Showing the first {PAGE_SIZE} promo payouts.</p>
             ) : null}
           </>
         )}

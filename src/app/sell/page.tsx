@@ -28,8 +28,8 @@ async function SellContent() {
       </p>
       {spotsLeft > 0 ? (
         <p className="mt-2 text-sm">
-          The first {GIFT_LIMIT} people to publish {GIFT_LISTINGS} listings and sell {GIFT_SALES} items get a
-          $10 gift card. {spotsLeft} spots left.
+          The first {GIFT_LIMIT} people to publish {GIFT_LISTINGS} listings and sell {GIFT_SALES} items get
+          $10 cash. {spotsLeft} spots left.
         </p>
       ) : null}
       <div className="mb-4 sm:mb-6" />

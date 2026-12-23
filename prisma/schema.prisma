@@ -124,11 +124,13 @@ model Review {
 }
 
 model PromoGrant {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  user        User     @relation(fields: [userId], references: [id])
-  amountCents Int
-  createdAt   DateTime @default(now())
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id])
+  amountCents      Int
+  payoutStatus     String   @default("pending")
+  stripeTransferId String?
+  createdAt        DateTime @default(now())
 }
 
 model Referral {
