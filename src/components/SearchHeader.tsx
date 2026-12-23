@@ -52,6 +52,7 @@ export function SearchHeader() {
           </label>
           <input
             id="q"
+            name="q"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search sweatshirts, backpacks, pillows…"

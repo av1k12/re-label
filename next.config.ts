@@ -1,23 +1,10 @@
 import type { NextConfig } from "next";
 
-// NOTE: the Content-Security-Policy below is tuned to what the site uses
-// today — Stripe Checkout via redirect (no embedded Stripe.js), Vercel
-// Analytics, Supabase-hosted images, and Tailwind/Next inline styles. If a
-// new third-party script, embed, or image host is added, the CSP will need
-// tuning (or the embed will be blocked).
+// NOTE: the Content-Security-Policy lives in src/middleware.ts, not here,
+// because it needs a fresh random nonce on every request (see that file).
+// If a new third-party script, embed, or image host is added, the CSP in
+// the middleware will need tuning (or the embed will be blocked).
 const securityHeaders = [
-  {
-    key: "Content-Security-Policy",
-    value: [
-      "default-src 'self'",
-      "script-src 'self' https://va.vercel-scripts.com",
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: https:",
-      "connect-src 'self' https://*.supabase.co",
-      "font-src 'self' data:",
-      "frame-ancestors 'self'",
-    ].join("; "),
-  },
   {
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
