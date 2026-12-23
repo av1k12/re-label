@@ -30,13 +30,6 @@ model User {
   conversationReads        ConversationRead[]
   creditCents              Int            @default(0)
   promoGrant               PromoGrant?
-  referralCode             String?        @unique
-  referredById             String?
-  referredBy               User?          @relation("ReferralReferred", fields: [referredById], references: [id])
-  referredUsers            User[]         @relation("ReferralReferred")
-  referralsGiven           Referral[]     @relation("ReferralsGiven")
-  referralReceived         Referral?      @relation("ReferralsReceived")
-  freeShippingCredits      Int            @default(0)
 }
 
 model Listing {
@@ -98,7 +91,6 @@ model Order {
   sellerSeenAt            DateTime?
   creditCents             Int       @default(0)
   creditTransferId        String?
-  freeShippingUsed        Boolean   @default(false)
   expiresAt               DateTime?
   createdAt               DateTime  @default(now())
   review                  Review?
@@ -131,18 +123,6 @@ model PromoGrant {
   payoutStatus     String   @default("pending")
   stripeTransferId String?
   createdAt        DateTime @default(now())
-}
-
-model Referral {
-  id             String   @id @default(cuid())
-  referrerId     String
-  referrer       User     @relation("ReferralsGiven", fields: [referrerId], references: [id])
-  referredUserId String   @unique
-  referredUser   User     @relation("ReferralsReceived", fields: [referredUserId], references: [id])
-  status         String   @default("pending")
-  createdAt      DateTime @default(now())
-
-  @@index([referrerId])
 }
 
 model SavedListing {

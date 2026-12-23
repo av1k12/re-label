@@ -11,7 +11,6 @@ import { getOrigin, isRedirectError, safeCallbackPath } from "@/lib/http";
 import { countListingForPromo } from "@/lib/promo";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { referrerForCode, uniqueReferralCode } from "@/lib/referral";
 import { currentUser } from "@/lib/session";
 import { listingIsPublic } from "@/lib/initial-watches";
 
@@ -100,9 +99,6 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
   const { allowed } = await checkRateLimit(`signup:${ip}`, 5, 60 * 60 * 1000);
   if (!allowed) return { error: "Too many attempts. Try again later." };
 
-  const refCode = String(formData.get("ref") ?? "");
-  const referrer = await referrerForCode(refCode, email);
-  const referralCode = await uniqueReferralCode();
   const passwordHash = await bcrypt.hash(password, 12);
 
   let createdId: string | null = null;
@@ -113,16 +109,9 @@ export async function signUpAction(_state: AuthState, formData: FormData): Promi
           name,
           email,
           passwordHash,
-          referralCode,
-          referredById: referrer?.id,
         },
       });
       createdId = created.id;
-      if (referrer) {
-        await tx.referral.create({
-          data: { referrerId: referrer.id, referredUserId: created.id, status: "pending" },
-        });
-      }
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

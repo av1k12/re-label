@@ -97,12 +97,10 @@ async function AdminContent({
     messages,
     reviews,
     watches,
-    completedReferrals,
     listings,
     orders,
     recentUsers,
     grants,
-    referrals,
   ] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "desc" },
@@ -120,7 +118,6 @@ async function AdminContent({
     prisma.message.count(),
     prisma.review.count(),
     prisma.initialWatch.count(),
-    prisma.referral.count({ where: { status: "completed" } }),
     prisma.listing.findMany({
       orderBy: { createdAt: "desc" },
       take: activityWindow,
@@ -143,14 +140,6 @@ async function AdminContent({
       orderBy: { createdAt: "asc" },
       take: PAGE_SIZE,
       include: { user: { select: { name: true, email: true } } },
-    }),
-    prisma.referral.findMany({
-      orderBy: { createdAt: "desc" },
-      take: PAGE_SIZE,
-      include: {
-        referrer: { select: { name: true } },
-        referredUser: { select: { name: true } },
-      },
     }),
   ]);
 
@@ -195,7 +184,6 @@ async function AdminContent({
     ["Messages", String(messages)],
     ["Reviews", String(reviews)],
     ["Initial alerts", String(watches)],
-    ["Referrals", String(completedReferrals)],
   ];
 
   return (
@@ -261,31 +249,6 @@ async function AdminContent({
             </ul>
             {grants.length === PAGE_SIZE ? (
               <p className="text-sm text-muted">Showing the first {PAGE_SIZE} promo payouts.</p>
-            ) : null}
-          </>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Referrals</h2>
-        {referrals.length === 0 ? (
-          <p className="text-sm text-muted">No referrals yet.</p>
-        ) : (
-          <>
-            <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
-              {referrals.map((referral) => (
-                <li key={referral.id} className="px-4 py-3 text-sm">
-                  <p className="font-medium">
-                    {referral.referrer.name} invited {referral.referredUser.name}
-                  </p>
-                  <p className="text-muted">
-                    {referral.status} · {when(referral.createdAt)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            {referrals.length === PAGE_SIZE ? (
-              <p className="text-sm text-muted">Showing the first {PAGE_SIZE} referrals.</p>
             ) : null}
           </>
         )}

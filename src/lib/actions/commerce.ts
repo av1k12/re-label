@@ -62,15 +62,7 @@ export async function startCheckout(_state: CheckoutState, formData: FormData): 
       });
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
       const buyer = await tx.user.findUnique({ where: { id: user.id } });
-      const freeShippingUsed = (buyer?.freeShippingCredits ?? 0) > 0 && listing.shippingCents > 0;
-      const effectiveShipping = freeShippingUsed ? 0 : listing.shippingCents;
-      if (freeShippingUsed) {
-        await tx.user.update({
-          where: { id: user.id },
-          data: { freeShippingCredits: { decrement: 1 } },
-        });
-      }
-      const creditCents = creditToApply(buyer?.creditCents ?? 0, listing.priceCents + effectiveShipping);
+      const creditCents = creditToApply(buyer?.creditCents ?? 0, listing.priceCents + listing.shippingCents);
       if (creditCents > 0) {
         await tx.user.update({
           where: { id: user.id },
@@ -82,10 +74,9 @@ export async function startCheckout(_state: CheckoutState, formData: FormData): 
           buyerId: user.id,
           listingId: listing.id,
           amountCents: listing.priceCents,
-          shippingCents: effectiveShipping,
+          shippingCents: listing.shippingCents,
           feeCents: platformFeeCents(listing.priceCents),
           creditCents,
-          freeShippingUsed,
           status: "pending",
           expiresAt,
         },

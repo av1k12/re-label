@@ -10,11 +10,9 @@ const initialState: AuthState = { error: null };
 export function CredentialsForm({
   mode,
   callbackUrl,
-  refCode = "",
 }: {
   mode: "signin" | "signup";
   callbackUrl: string;
-  refCode?: string;
 }) {
   const [state, action, pending] = useActionState(mode === "signin" ? signInAction : signUpAction, initialState);
   // Controlled email so a failed sign-in keeps the typed email visible.
@@ -24,7 +22,6 @@ export function CredentialsForm({
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
-      {refCode ? <input type="hidden" name="ref" value={refCode} /> : null}
       {state.error ? <p className="text-sm text-danger">{state.error}</p> : null}
       {state.message ? <p className="text-sm text-muted">{state.message}</p> : null}
       {mode === "signup" ? (

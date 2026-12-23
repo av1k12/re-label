@@ -6,7 +6,6 @@ import { deriveListingStatus } from "@/lib/holds";
 import { prisma } from "@/lib/prisma";
 import { checkPromoGrant } from "@/lib/promo";
 import { getStripe } from "@/lib/stripe";
-import { emailVerified } from "@/lib/verification";
 import type Stripe from "stripe";
 
 function refreshOrderViews(listingId: string) {
@@ -72,26 +71,6 @@ export async function markOrderPaid(
           input.address === null ? undefined : (input.address as Prisma.InputJsonValue),
       },
     });
-    const referral = await tx.referral.findUnique({
-      where: { referredUserId: order.buyerId },
-    });
-    // Only complete the referral (and grant the referrer's free-shipping
-    // credit) once the buyer's email is verified. An unverified buyer
-    // leaves the referral pending so it can complete on a later
-    // verified purchase instead of being spent on an unverified one.
-    if (referral && referral.status === "pending") {
-      const buyer = await tx.user.findUnique({
-        where: { id: order.buyerId },
-        select: { emailVerifiedAt: true },
-      });
-      if (buyer && emailVerified(buyer)) {
-        await tx.referral.update({ where: { id: referral.id }, data: { status: "completed" } });
-        await tx.user.update({
-          where: { id: referral.referrerId },
-          data: { freeShippingCredits: { increment: 1 } },
-        });
-      }
-    }
     await tx.listing.update({
       where: { id: listing.id },
       data: {
@@ -189,12 +168,6 @@ export async function markOrderRefunded(orderId: string) {
     const status = deriveListingStatus(quantity, listing.held, listing.status === "draft");
 
     await tx.order.update({ where: { id: order.id }, data: { status: "refunded" } });
-    if (order.freeShippingUsed) {
-      await tx.user.update({
-        where: { id: order.buyerId },
-        data: { freeShippingCredits: { increment: 1 } },
-      });
-    }
     if ((order.status === "paid" || order.status === "shipped") && order.creditCents > 0) {
       await tx.user.update({
         where: { id: order.buyerId },

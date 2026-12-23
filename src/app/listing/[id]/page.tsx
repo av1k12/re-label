@@ -118,7 +118,6 @@ async function ListingDetail({
             saved={Boolean(saved)}
             sold={listing.status === "sold" || listing.quantity === 0}
             creditCents={user?.creditCents ?? 0}
-            freeShipping={(user?.freeShippingCredits ?? 0) > 0 && listing.shippingCents > 0}
           />
         </div>
       </div>

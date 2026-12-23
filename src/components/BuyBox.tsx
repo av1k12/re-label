@@ -33,7 +33,6 @@ export function BuyBox({
   saved,
   sold,
   creditCents = 0,
-  freeShipping = false,
 }: {
   originalPriceCents?: number | null;
   listingId: string;
@@ -54,11 +53,9 @@ export function BuyBox({
   saved: boolean;
   sold: boolean;
   creditCents?: number;
-  freeShipping?: boolean;
 }) {
   const [state, action, pending] = useActionState(startCheckout, initialState);
-  const chargeShipping = freeShipping ? 0 : shippingCents;
-  const total = priceCents + chargeShipping;
+  const total = priceCents + shippingCents;
   const gift = creditToApply(creditCents, total);
   const due = total - gift;
 
@@ -74,7 +71,7 @@ export function BuyBox({
         ) : null}
       </p>
       <p className="mt-1 text-sm text-muted">
-        {shippingCents === 0 ? "Free shipping" : freeShipping ? "Free shipping applied" : `${formatMoney(shippingCents)} shipping`}
+        {shippingCents === 0 ? "Free shipping" : `${formatMoney(shippingCents)} shipping`}
         {" · "}
         {formatMoney(total)} total
       </p>
@@ -161,15 +158,6 @@ export function BuyBox({
               Add to Cart
             </Link>
           )
-        ) : null}
-
-        {!ownListing && !sold && !freeShipping && shippingCents > 0 ? (
-          <p className="rounded-md bg-blush px-3 py-2 text-center text-sm">
-            Refer a friend and your shipping is free.{" "}
-            <Link href={signedIn ? "/account#invite" : "/signup"} className="font-semibold text-rose">
-              {signedIn ? "Get your invite link" : "Join to get your link"}
-            </Link>
-          </p>
         ) : null}
 
         {!ownListing ? (

@@ -176,7 +176,7 @@ async function CartContent({
               </div>
             </dl>
             <p className="text-sm text-muted">
-              Gift card credit and free shipping apply at checkout. Items from different sellers are paid in
+              Gift card credit applies at checkout. Items from different sellers are paid in
               separate steps.
             </p>
             {available.length > 0 ? (

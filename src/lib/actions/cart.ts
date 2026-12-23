@@ -139,7 +139,7 @@ async function availabilityProblem(
  * Create a pending order for one cart listing, holding a unit for 31 minutes.
  * Mirrors the hold transaction in startCheckout (src/lib/actions/commerce.ts):
  * row-lock the listing, re-check availability, increment held, then apply the
- * buyer's free-shipping credit and gift-card credit with fresh balance reads
+ * buyer's gift-card credit with fresh balance reads
  * (the user row is locked first so credit can't be double-spent across groups).
  */
 async function createHeldOrder(userId: string, listingId: string) {
@@ -173,15 +173,7 @@ async function createHeldOrder(userId: string, listingId: string) {
     });
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
     const buyer = await tx.user.findUnique({ where: { id: userId } });
-    const freeShippingUsed = (buyer?.freeShippingCredits ?? 0) > 0 && listing.shippingCents > 0;
-    const effectiveShipping = freeShippingUsed ? 0 : listing.shippingCents;
-    if (freeShippingUsed) {
-      await tx.user.update({
-        where: { id: userId },
-        data: { freeShippingCredits: { decrement: 1 } },
-      });
-    }
-    const creditCents = creditToApply(buyer?.creditCents ?? 0, listing.priceCents + effectiveShipping);
+    const creditCents = creditToApply(buyer?.creditCents ?? 0, listing.priceCents + listing.shippingCents);
     if (creditCents > 0) {
       await tx.user.update({
         where: { id: userId },
@@ -193,10 +185,9 @@ async function createHeldOrder(userId: string, listingId: string) {
         buyerId: userId,
         listingId: listing.id,
         amountCents: listing.priceCents,
-        shippingCents: effectiveShipping,
+        shippingCents: listing.shippingCents,
         feeCents: platformFeeCents(listing.priceCents),
         creditCents,
-        freeShippingUsed,
         status: "pending",
         expiresAt,
       },

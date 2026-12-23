@@ -6,7 +6,6 @@ import { GIFT_LIMIT, GIFT_LISTINGS, GIFT_SALES } from "@/lib/gift-card";
 import { formatMoney } from "@/lib/money";
 import { buyerStatusLabel } from "@/lib/order-status";
 import { syncBuyerOrders } from "@/lib/payments";
-import { CopyInviteLink } from "@/components/CopyInviteLink";
 import { ListingGrid } from "@/components/ListingCard";
 import { SignOutButton } from "@/components/SignOutButton";
 import { resendVerificationEmail } from "@/lib/actions/auth";
@@ -39,7 +38,7 @@ async function AccountContent({
   const params = await searchParams;
   const resent = readParam(params, "resent") === "1";
   await syncBuyerOrders(user.id);
-  const [saved, listings, purchases, counted, sales, grants, ownGrant, referralCount, sourcedCount] = await Promise.all([
+  const [saved, listings, purchases, counted, sales, grants, ownGrant, sourcedCount] = await Promise.all([
     prisma.savedListing.findMany({
       where: { userId: user.id, listing: { status: { in: ["active", "reserved", "sold"] } } },
       include: {
@@ -64,7 +63,6 @@ async function AccountContent({
     }),
     prisma.promoGrant.count(),
     prisma.promoGrant.findUnique({ where: { userId: user.id } }),
-    prisma.referral.count({ where: { referrerId: user.id, status: "completed" } }),
     prisma.listing.count({ where: { sellerId: user.id, sourceUrl: { not: null }, status: { not: "removed" } } }),
   ]);
   const spotsLeft = Math.max(0, GIFT_LIMIT - grants);
@@ -119,21 +117,6 @@ async function AccountContent({
           </p>
         ) : null}
         <SignOutButton className="mt-4" />
-      </section>
-      <section id="invite" className="scroll-mt-24 rounded-lg border border-line bg-white p-5">
-        <h2 className="text-lg font-semibold">Invite friends</h2>
-        <p className="mt-2 text-sm text-muted">
-          Share this link. Your friend ships free on their first order, and you earn free shipping when they buy.
-        </p>
-        <p className="mt-2 break-all text-sm font-medium">/signup?ref={user.referralCode ?? ""}</p>
-        {user.referralCode ? (
-          <div className="mt-3">
-            <CopyInviteLink code={user.referralCode} />
-          </div>
-        ) : null}
-        <p className="mt-2 text-sm text-muted">
-          {referralCount} friend{referralCount === 1 ? "" : "s"} bought · Free shipping credits: {user.freeShippingCredits}
-        </p>
       </section>
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
